@@ -1,945 +1,872 @@
-OF = OF or {}
-
-local ROLE_HUNT = "on the hunt"
-local ROLE_OUT = "out"
-local CUT_STOPS = { never = nil, thirty = 30, twenty = 20 }
-
-local cutsDone = 0
-
-local TARGET_SECONDS = 60
-local GRACE_FRAMES = 15
-
-local CLAIM_WAIT = 30
-
-local TARGET_KEY = "ofCrownTarget"
-local BOUNTY_SHARE = 0.5
-local BOUNTY_CAP = 20
-
-local GAVE_TO = "ofCrownTo"
-local GAVE_SEQ = "ofCrownGave"
-local DIED_SEQ = "ofCrownDied"
-local CROWNS_PER_GROUP = 5
-local MAX_CROWNS = 3
-
-local CROWN_KEYS = { "ofCrown", "ofCrown2", "ofCrown3" }
-local STREAK_KEYS = { "ofCrownStreak", "ofCrownStreak2", "ofCrownStreak3" }
-
-local NEED_KEYS = { "ofCrownNeed", "ofCrownNeed2", "ofCrownNeed3" }
-
-local ACTIVE_KEY = "ofCrownActive"
-local SHINE_DROP_SECONDS = 5
-
-local SHINE_FLOOR_SECONDS = 10
-
-local held = 0
-local grace = 0
-
-local heardCrown = { near = false }
-
-local claimOut = 0
-local gaveSeq = 0
-
-local seenGave = { {}, {}, {} }
-
-local diedSeq = 0
-local diedClaimed = false
-local seenDied = { {}, {}, {} }
-
-local streak = { 0, 0, 0 }
-
-local function active_count()
-    local said = gGlobalSyncTable[ACTIVE_KEY]
-    if type(said) ~= "number" or said < 1 then return 1 end
-    return math.min(MAX_CROWNS, math.floor(said))
+local ca=OF.bind("obj_scale")
+local a2=OF.bind("obj_set_billboard")
+OF=OF or{}
+local G="on the hunt"
+local aO="out"
+local cb={never=nil,thirty=30,twenty=20}
+local az=0
+local al=60
+local aV=15
+local b0=30
+local aP="ofM_CrownTarget"
+local bB=0.5
+local b1=20
+local cy="ofCrownTo"
+local bC="ofCrownGave"
+local bD="ofCrownDied"
+local a9=5
+local aa=3
+local O={"ofM_Crown","ofM_Crown2","ofM_Crown3"}
+local ab={"ofM_CrownStreak","ofM_CrownStreak2","ofM_CrownStreak3"}
+local aC={"ofM_CrownNeed","ofM_CrownNeed2","ofM_CrownNeed3"}
+local aQ="ofM_CrownActive"
+local aW=5
+local aU=10
+local ah=0
+local aD=0
+local av={near=false}
+local U=0
+local aL=0
+local am={{},{},{}}
+local a_=0
+local ad=false
+local ae={{},{},{}}
+local aw={}
+local ai={0,0,0}
+local function N()
+local cm=gGlobalSyncTable[aQ]
+if type(cm)~="number"or cm<1 then return 1 end
+return math.min(aa,math.floor(cm))
 end
-
-local function bounty_seconds(slot)
-    local said = gGlobalSyncTable[STREAK_KEYS[slot]]
-    if type(said) ~= "number" or said <= 0 then return 0 end
-    return math.floor(math.min(said, BOUNTY_CAP) * BOUNTY_SHARE)
+local function bl(cT)
+local cn=gGlobalSyncTable[ab[cT]]
+if type(cn)~="number"or cn<=0 then return 0 end
+return math.floor(math.min(cn,b1)*bB)
 end
-
-local function need_seconds(slot)
-    local said = gGlobalSyncTable[NEED_KEYS[slot]]
-    if type(said) ~= "number" or said <= 0 then return nil end
-    return said
+local function aj(cU)
+local co=gGlobalSyncTable[aC[cU]]
+if type(co)~="number"or co<=0 then return nil end
+return co
 end
-
-local function held_seconds(slot)
-    local said = gGlobalSyncTable[STREAK_KEYS[slot]]
-    if type(said) ~= "number" or said < 0 then return 0 end
-    return said
+local function bE(cV)
+local cp=gGlobalSyncTable[ab[cV]]
+if type(cp)~="number"or cp<0 then return 0 end
+return cp
 end
-
-local function wearer_global(slot)
-    local value = gGlobalSyncTable[CROWN_KEYS[slot]]
-    if type(value) ~= "number" then return -1 end
-    return value
+local function aq(cW)
+local value=gGlobalSyncTable[O[cW]]
+if type(value)~="number"then return-1 end
+return value
 end
-
-local function wearer_local(slot)
-    local target = wearer_global(slot)
-    if target < 0 then return nil end
-    return OF.util.local_from_global(target)
+local function P(cX)
+local target=aq(cX)
+if target<0 then return nil end
+return OF.util.local_from_global(target)
 end
-
-local function already_carrying(globalIndex, exceptSlot)
-    for slot = 1, active_count() do
-        if slot ~= exceptSlot and wearer_global(slot) == globalIndex then
-            return true
-        end
-    end
-    return false
+local function X(bV,b2)
+for cE=1,N()do
+if cE~=b2 and aq(cE)==bV then
+return true
 end
-
-local CARRY_STOPS = { even = 1.0, quicker = 1.15 }
-local CARRY_DEFAULT = "even"
-local WALK_TARGET = 32
-
-local function carry_speed()
-    local stop = CARRY_STOPS[OF.gamemodes.option_now("carry") or CARRY_DEFAULT]
-    if stop == nil then return CARRY_STOPS[CARRY_DEFAULT] end
-    return stop
 end
-
-OF.gm_crown_carry_speed = carry_speed
-
-local function am_wearer(slot)
-    local np = gNetworkPlayers[0]
-    return np ~= nil and np.globalIndex == wearer_global(slot)
+return false
 end
-
-local function my_slot()
-    for slot = 1, active_count() do
-        if am_wearer(slot) then return slot end
-    end
-    return nil
+local a4={even=1.0,quicker=1.15}
+local aS="even"
+local bW=32
+local function a5()
+local cF=a4[OF.gamemodes.option_now("carry")or aS]
+if cF==nil then return a4[aS]end
+return cF
 end
-
-local function crowns_for(numPlayers, several)
-    if not several then return 1 end
-    return math.max(1, math.min(MAX_CROWNS,
-        math.floor((numPlayers or 0) / CROWNS_PER_GROUP)))
+OF.gm_crown_carry_speed=a5
+local function cc(cY)
+local dc=gNetworkPlayers[0]
+return dc~=nil and dc.globalIndex==aq(cY)
 end
-
-local function crown_count(numPlayers)
-    return crowns_for(numPlayers, OF.gamemodes.option_now("balls") == "several")
+local function ay()
+for cG=1,N()do
+if cc(cG)then return cG end
 end
-
-local function crown_token_key(slot)
-    if slot == 1 then return "crown" end
-    return "crown" .. slot
+return nil
 end
-
-local function place_crown()
-    for slot = 1, active_count() do
-        local key = crown_token_key(slot)
-        local wearer = wearer_local(slot)
-        local m = wearer ~= nil and gMarioStates[wearer] or nil
-        local np = wearer ~= nil and gNetworkPlayers[wearer] or nil
-        if m == nil or np == nil or m.pos == nil then
-            OF.gamemodes.hide_token(key)
-        else
-            OF.gamemodes.mark_place(key, E_MODEL_BOWLING_BALL,
-                { x = m.pos.x, y = m.pos.y + 150, z = m.pos.z,
-                  level = np.currLevelNum, area = np.currAreaIndex }, 0x0400)
-        end
-    end
+local function bf(b3,cz)
+if not cz then return 1 end
+return math.max(1,math.min(aa,
+math.floor((b3 or 0)/a9)))
 end
-
-function OF.gm_crown_object(slot)
-    return OF.gamemodes.tokens[crown_token_key(slot or 1)]
+local function bX(b4)
+return bf(b4,OF.gamemodes.option_now("balls")=="several")
 end
-
-local function target_seconds()
-    local value = gGlobalSyncTable[TARGET_KEY]
-    if type(value) ~= "number" or value <= 0 then return TARGET_SECONDS end
-    return value
+local function aE(cH)
+if cH==1 then return"crown"end
+return"crown"..cH
 end
-
-local function score_of(localIndex)
-    local row = gPlayerSyncTable[localIndex]
-    if row == nil or row.ofScore == nil then return 0 end
-    return row.ofScore
+local bg=0.5
+local ao=210
+function OF.gm_crown_ball_look()return bg,ao end
+local function bY()
+for cI=1,N()do
+local key=aE(cI)
+local aX=P(cI)
+local m=aX~=nil and gMarioStates[aX]or nil
+local cZ=aX~=nil and gNetworkPlayers[aX]or nil
+if m==nil or cZ==nil or m.pos==nil then
+OF.gamemodes.hide_token(key)
+else
+local c_,by,c0=m.pos.x,m.pos.y+ao,m.pos.z
+if OF.util.asks(OF.gravplayer,"over_head")then
+c_,by,c0=OF.gravplayer.over_head(aX,c_,by,c0,ao)
 end
-
-local function can_wear(slot)
-    local list = {}
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_HUNT)) do
-        if OF.util.can_play(entry.localIndex) and entry.np ~= nil
-            and not already_carrying(entry.np.globalIndex, slot) then
-            table.insert(list, entry)
-        end
-    end
-    return list
+local token=OF.gamemodes.mark_place(key,E_MODEL_BOWLING_BALL,
+{x=c_,y=by,z=c0,
+level=cZ.currLevelNum,area=cZ.currAreaIndex},0)
+if token~=nil then
+ca(token,bg)
+a2(token)
 end
-
-local droppedAt = { nil, nil, nil }
-
-local function next_wearer(playing, slot)
-    if playing[1] == nil then return nil end
-    local at = droppedAt[slot]
-    if at ~= nil then
-        local best, bestAt = nil, nil
-        for _, entry in ipairs(playing) do
-            local distance = OF.gamemodes.distance_to_place(at, entry.localIndex)
-            if distance ~= nil and (bestAt == nil or distance < bestAt) then
-                best, bestAt = entry, distance
-            end
-        end
-        if best ~= nil then return best end
-    end
-
-    local picked = OF.gamemodes.deal_fair(playing, 1, "crown")
-    for _, entry in ipairs(playing) do
-        if picked[entry.localIndex] then return entry end
-    end
-    return playing[1]
 end
-
-local function lowest_scorer(playing, exclude)
-    local best, bestScore, bestGlobal = nil, nil, nil
-    for _, entry in ipairs(playing) do
-        if entry.localIndex ~= exclude and entry.np ~= nil then
-            local score = score_of(entry.localIndex)
-            local global = entry.np.globalIndex
-            if type(global) == "number"
-                and (bestScore == nil or score < bestScore
-                     or (score == bestScore and global < bestGlobal)) then
-                best, bestScore, bestGlobal = entry, score, global
-            end
-        end
-    end
-    return best
 end
-
-local function cut_seconds()
-    if OF.teams.in_play() then return nil end
-    return CUT_STOPS[OF.gamemodes.option_now("cut") or "never"]
 end
-
-local function still_in()
-    local list = {}
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_HUNT)) do
-        if OF.util.can_play(entry.localIndex) then table.insert(list, entry) end
-    end
-    return list
+function OF.gm_crown_object(c1)
+return OF.gamemodes.tokens[aE(c1 or 1)]
 end
-
-local function cut_pick(list, count)
-    local carrying = {}
-    for slot = 1, count do
-        local w = wearer_local(slot)
-        if w ~= nil then carrying[w] = true end
-    end
-    local pool = {}
-    for _, entry in ipairs(list) do
-        if not carrying[entry.localIndex] then table.insert(pool, entry) end
-    end
-    if #pool == 0 then pool = list end
-
-    local function distance_to_ball(localIndex)
-        local best = nil
-        for slot = 1, count do
-            local w = wearer_local(slot)
-            if w ~= nil and w ~= localIndex then
-                local d = OF.gamemodes.distance(w, localIndex)
-                if d ~= nil and (best == nil or d < best) then best = d end
-            end
-        end
-        return best
-    end
-
-    local pick, pickScore, pickFar, pickGlobal = nil, nil, nil, nil
-    for _, entry in ipairs(pool) do
-        if entry.np ~= nil and type(entry.np.globalIndex) == "number" then
-            local score = score_of(entry.localIndex)
-            local far = distance_to_ball(entry.localIndex) or math.huge
-            local global = entry.np.globalIndex
-            local worse = pick == nil or score < pickScore
-                or (score == pickScore and far > pickFar)
-                or (score == pickScore and far == pickFar and global < pickGlobal)
-            if worse then
-                pick, pickScore, pickFar, pickGlobal = entry, score, far, global
-            end
-        end
-    end
-    return pick
+local function T()
+local value=gGlobalSyncTable[aP]
+if type(value)~="number"or value<=0 then return al end
+return value
 end
-
-local function knockout_step(count)
-    local every = cut_seconds()
-    if every == nil then return false end
-    local due = math.floor(OF.gamemodes.since_start() / every)
-    if due > cutsDone then
-        cutsDone = due
-        local list = still_in()
-        if #list > 1 then
-            local pick = cut_pick(list, count)
-            if pick ~= nil then
-                OF.gamemodes.set_role(pick.localIndex, ROLE_OUT)
-                OF.notify.send_all("@ is cut - lowest on the clock", "warn", 4,
-                    pick.np.name)
-            end
-        end
-    end
-    local list = still_in()
-    if #list == 1 and list[1].np ~= nil then
-        OF.gamemodes.finish("@ won through every cut.", list[1].np.name,
-            list[1].np.name)
-        return true
-    end
-    return false
+local function aA(b5)
+local row=gPlayerSyncTable[b5]
+return OF.util.row_score(row)
 end
-
+local function a6()
+local had=math.floor(tonumber(aA(0))or 0)
+if had>ah//30 then ah=had*30+ah%30 end
+end
+local function cq(c2)
+local list={}
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+if OF.util.can_play(entry.localIndex)and entry.np~=nil
+and not X(entry.np.globalIndex,c2)then
+table.insert(list,entry)
+end
+end
+return list
+end
+local ag={nil,nil,nil}
+local function bZ(aM,c3)
+if aM[1]==nil then return nil end
+local at=ag[c3]
+if at~=nil then
+local best,bF=nil,nil
+for _,entry in ipairs(aM)do
+local ba=OF.gamemodes.distance_to_place(at,entry.localIndex)
+if ba~=nil and(bF==nil or ba<bF)then
+best,bF=entry,ba
+end
+end
+if best~=nil then return best end
+end
+local cJ=OF.gamemodes.deal_fair(aM,1,"crown")
+for _,entry in ipairs(aM)do
+if cJ[entry.localIndex]then return entry end
+end
+return aM[1]
+end
+local function bx(cA,cB)
+local best,aF,bh=nil,nil,nil
+for _,entry in ipairs(cA)do
+if entry.localIndex~=cB and entry.np~=nil then
+local score=aA(entry.localIndex)
+local bG=entry.np.globalIndex
+if type(bG)=="number"
+and(aF==nil or score<aF
+or(score==aF and bG<bh))then
+best,aF,bh=entry,score,bG
+end
+end
+end
+return best
+end
+local a0=5
+local function ap()
+if OF.teams.in_play()then return nil end
+local every=cb[OF.gamemodes.option_now("cut")or"never"]
+if every==nil then return nil end
+if#OF.gamemodes.with_role(G,true)+#OF.gamemodes.with_role(aO,true)<a0 then
+return nil
+end
+return every
+end
+local function bH()
+local list={}
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+if OF.util.can_play(entry.localIndex)then table.insert(list,entry)end
+end
+return list
+end
+local function bI(list,count)
+local bJ={}
+for c4=1,count do
+local w=P(c4)
+if w~=nil then bJ[w]=true end
+end
+local cr={}
+for _,entry in ipairs(list)do
+if not bJ[entry.localIndex]then table.insert(cr,entry)end
+end
+if#cr==0 then return nil end
+local function bb(bi)
+local best=nil
+for c5=1,count do
+local w=P(c5)
+if w~=nil and w~=bi then
+local d=OF.gamemodes.distance(w,bi)
+if d~=nil and(best==nil or d<best)then best=d end
+end
+end
+return best
+end
+local pick,aG,bn,bj=nil,nil,nil,nil
+for _,entry in ipairs(cr)do
+if entry.np~=nil and type(entry.np.globalIndex)=="number"then
+local score=aA(entry.localIndex)
+local cK=bb(entry.localIndex)or math.huge
+local cd=entry.np.globalIndex
+local cQ=pick==nil or score<aG
+or(score==aG and cK>bn)
+or(score==aG and cK==bn and cd<bj)
+if cQ then
+pick,aG,bn,bj=entry,score,cK,cd
+end
+end
+end
+return pick
+end
+local function aT(count)
+local every=ap()
+if every==nil then return false end
+local cS=math.floor(OF.gamemodes.since_start()/every)
+if cS>az then
+az=cS
+local list=bH()
+if#list>1 then
+local pick=bI(list,count)
+if pick~=nil then
+OF.gamemodes.set_role(pick.localIndex,aO)
+OF.groups.toast("MODE","@ is cut - lowest on the clock","warn",4,
+pick.np.name)
+end
+end
+end
+local list=bH()
+if#list==1 and list[1].np~=nil then
+OF.gamemodes.finish("@ won through every cut.",list[1].np.name,
+list[1].np.name)
+return true
+end
+return false
+end
 function OF.gm_crown_knockout()
-    return { pick = cut_pick, step = knockout_step, seconds = cut_seconds,
-             cuts = function() return cutsDone end }
+return{pick=bI,step=aT,seconds=ap,
+cuts=function()return az end,
+min=function(n)if n~=nil then a0=n end return a0 end}
 end
-
-function OF.gm_crown_dropped_at(spot, slot)
-    slot = slot or 1
-    if spot ~= nil then droppedAt[slot] = spot end
-    return droppedAt[slot]
+function OF.gm_crown_dropped_at(cL,b6)
+b6=b6 or 1
+if cL~=nil then ag[b6]=cL end
+return ag[b6]
 end
-
-local mode = {
-
-    lobbyRules = { interactions = PLAYER_INTERACTIONS_PVP },
-
-    boardTitle = "Ball time",
-    outWord = "Cut",
-    target = { auto = function(n, teams, side)
-                   if teams then return 120 end
-                   return OF.util.clamp(OF.gamemodes.round_to(400 / n, 20), 40, 120)
-               end,
-               name = "seconds carrying it",
-               asks = "How many seconds it must be carried",
-               default = 60,
-               min = 20, max = 240, step = 20 },
-    key = "crown",
-
-    name = "Oddball",
-    blurb = "carry it the longest - everybody else wants it",
-
-    blurbTeams = "carry it the longest - your side keeps the seconds, so pass it on",
-
-    aims = { [ROLE_HUNT] = "Hit whoever is carrying the ball and it is yours." },
-    how = "One carries the ball, scoring a second a second.\n"
-        .. "Hit the carrier and it is yours, clock and all.\n"
-        .. "Taking it off a long carrier pays up to ten seconds.\n"
-        .. "First to the target wins; on the clock, the most.",
-    minPlayers = 2,
-
-    maps = { "bowser3", "cotmc", "pyramid" },
-
-    room = { sweep = { "cannons" }, rules = { waterheal = 1, knockback = 1 } },
-
-    unsolidInAFight = true,
-
-    music = SEQ_LEVEL_BOSS_KOOPA,
-    defaultLimit = 300,
-
-    teams = true,
-
-    saysOut = true,
-
-    scoreIsTime = true,
-
-    options = {
-        { key = "carry", name = "What carrying the ball does to you",
-          help = "whether the ball moves the player holding it",
-          choices = {
-              { key = "even", name = "nothing",
-                help = "the ball is weightless; cover decides the carry" },
-              { key = "quicker", name = "quicker",
-                help = "a body length over an arena; a carry is a chase" },
-          } },
-
-        { key = "win", name = "How it is won",
-          help = "every carry added up, or one carry going the distance",
-          choices = {
-              { key = "seconds", name = "most seconds in total",
-                help = "every second carrying it adds up; first to the target wins" },
-              { key = "shine", name = "hold it out, unbroken",
-                help = "one unbroken carry clears the bar; each drop shortens it" },
-          } },
-
-        { key = "balls", name = "How many balls",
-          help = "one ball for the whole lobby, or several smaller fights",
-          choices = {
-              { key = "one", name = "one ball",
-                help = "the whole lobby converges on a single carrier" },
-              { key = "several", name = "one ball per five players",
-                help = "three at sixteen, scored apart; nobody may hold two" },
-          } },
-
-        { key = "cut", name = "Knockout",
-          help = "the lowest score is cut on a clock - for 5+ players",
-          shownIf = function()
-              local modes = OF.gamemodes
-              return not (modes.wantSides == true and modes.BY_KEY.crown ~= nil
-                  and modes.sides_wanted(modes.BY_KEY.crown))
-          end,
-          choices = {
-              { key = "never", name = "nobody is cut",
-                help = "first to the target wins" },
-              { key = "thirty", name = "every thirty seconds",
-                help = "the lowest is out; holding a ball at the cut saves you" },
-              { key = "twenty", name = "every twenty seconds",
-                help = "the same, faster - for a full lobby" },
-          } },
-
-        { key = "replay", name = "Replay at the end",
-          help = "the seconds before the round was decided, again",
-          choices = {
-              { key = "short", name = "the last three seconds",
-                help = "played inside the ending - no extra wait" },
-              { key = "long", name = "the last six seconds",
-                help = "the ending waits three seconds more" },
-              { key = "off", name = "no replay",
-                help = "the winner's line over the world, as before" },
-          } },
-    },
+local function aH()
+local modes=OF.gamemodes
+return not(modes.wantSides==true and modes.BY_KEY.crown~=nil
+and modes.sides_wanted(modes.BY_KEY.crown))
+end
+local mode={
+lobbyRules={interactions=PLAYER_INTERACTIONS_PVP},
+boardTitle="Ball time",
+outWord="Cut",
+target={auto=function(n,teams,df)
+if teams then return 120 end
+return OF.util.clamp(OF.gamemodes.round_to(400/n,20),40,120)
+end,
+name="seconds carrying it",
+asks="How many seconds it must be carried",
+default=60,
+min=20,max=240,step=20},
+key="crown",
+name="Oddball",
+noMatchPoint=true,
+blurb="carry it the longest - everybody else wants it",
+blurbTeams="carry it the longest - your side keeps the seconds, so pass it on",
+aims={[G]="Hit the carrier to take the ball - carrying it scores."},
+how="One carries the ball, scoring a second a second.\n"
+.."Hit the carrier and it is yours, clock and all.\n"
+.."Taking it off a long carrier pays up to ten seconds.\n"
+.."First to the target wins; on the clock, the most.",
+minPlayers=2,
+maps={"bowser3","cotmc","pyramid"},
+room={sweep={"cannons"},rules={waterheal=1,knockback=1}},
+music=SEQ_LEVEL_BOSS_KOOPA,
+defaultLimit=300,
+teams=true,
+spawnFlips=true,
+fourSides=true,
+saysOut=true,
+scoreIsTime=true,
+options={
+OF.gamemodes.SIDES_ROW,
+{key="carry",name="What carrying the ball does to you",
+help="whether the ball moves the player holding it",
+choices={
+{key="even",name="nothing",
+help="the ball is weightless; cover decides the carry"},
+{key="quicker",name="quicker",
+help="a body length over an arena; a carry is a chase"},
+}},
+{key="win",name="How it is won",
+help="every carry added up, or one carry going the distance",
+shownIf=aH,
+choices={
+{key="seconds",name="most seconds in total",
+help="every second carrying it adds up; first to the target wins"},
+{key="shine",name="hold it out, unbroken",
+help="one unbroken carry clears the bar; each drop shortens it"},
+}},
+{key="balls",name="How many balls",
+help="one ball for the whole lobby, or several smaller fights",
+choices={
+{key="one",name="one ball",
+help="the whole lobby converges on a single carrier"},
+{key="several",name="one ball per five players",
+help="three at sixteen, scored apart; nobody may hold two"},
+}},
+{key="cut",name="Knockout",
+help="the lowest score is cut on a clock - for 5+ players",
+shownIf=aH,
+choices={
+{key="never",name="nobody is cut",
+help="first to the target wins"},
+{key="thirty",name="every thirty seconds",
+help="the lowest is out; holding a ball at the cut saves you"},
+{key="twenty",name="every twenty seconds",
+help="the same, faster - for a full lobby"},
+}},
+{key="replay",name="Replay at the end",
+help="the seconds before the round was decided, again",
+choices={
+{key="short",name="the last three seconds",
+help="played inside the ending - no extra wait"},
+{key="long",name="the last six seconds",
+help="the ending waits three seconds more"},
+{key="off",name="no replay",
+help="the winner's line over the world, as before"},
+}},
+},
 }
-
-local ballTargets = {}
-local ballList = {}
-function mode.targets(viewer)
-    local _ = viewer
-    for i = #ballList, 1, -1 do ballList[i] = nil end
-    for slot = 1, active_count() do
-        local wearer = wearer_local(slot)
-        if wearer ~= nil and wearer ~= 0 then
-            local t = ballTargets[slot] or { label = "Ball", tone = "target",
-                priority = 85, compass = "offscreen" }
-            ballTargets[slot] = t
-            t.id = "ball:" .. tostring(slot)
-            t.player = wearer
-            ballList[#ballList + 1] = t
-        end
-    end
-    return ballList
+local a7={}
+local aB={}
+function mode.targets(cM)
+local _=cM
+for i=#aB,1,-1 do aB[i]=nil end
+for b7=1,N()do
+local bK=P(b7)
+if bK~=nil and bK~=0 then
+local t=a7[b7]or{label="Ball",tone="target",
+priority=85,compass="offscreen"}
+a7[b7]=t
+t.id="ball:"..tostring(b7)
+t.player=bK
+aB[#aB+1]=t
 end
-
-local TAKE_PROMPT_REACH = 260
+end
+return aB
+end
+local a3=260
 function mode.prompt_now()
-    if OF.gamemodes.state() ~= OF.gamemodes.ACTIVE then return nil end
-    if my_slot() ~= nil or not OF.util.can_play(0) then return nil end
-    for slot = 1, active_count() do
-        local wearer = wearer_local(slot)
-        if wearer ~= nil and wearer ~= 0 then
-            local d = OF.gamemodes.distance(0, wearer)
-            if d ~= nil and d <= TAKE_PROMPT_REACH then
-                return "attack", "Take the ball"
-            end
-        end
-    end
-    return nil
+if OF.gamemodes.state()~=OF.gamemodes.ACTIVE then return nil end
+if ay()~=nil or not OF.util.can_play(0)then return nil end
+for c6=1,N()do
+local bL=P(c6)
+if bL~=nil and bL~=0 then
+local d=OF.gamemodes.distance(0,bL)
+if d~=nil and d<=a3 then
+return"attack","Take the ball"
 end
-
-function mode.may_attack(attacker, victim)
-    if attacker == nil or victim == nil then return false end
-    local function carrying(m)
-        local np = gNetworkPlayers[m.playerIndex]
-        return np ~= nil and already_carrying(np.globalIndex, nil)
-    end
-    return carrying(victim) and not carrying(attacker)
 end
-
+end
+return nil
+end
+function mode.may_attack(bM,ce)
+if bM==nil or ce==nil then return false end
+local function bN(m)
+local dd=gNetworkPlayers[m.playerIndex]
+return dd~=nil and X(dd.globalIndex,nil)
+end
+return bN(ce)and not bN(bM)
+end
+function mode.friendlyFire(bO,cf)
+if bO==nil or cf==nil then return false end
+return mode.may_attack(bO,cf)
+end
 function mode.terms()
-    if OF.gamemodes.option_showing(mode.key, "cut") ~= nil
-        and OF.gamemodes.option_showing(mode.key, "cut") ~= "never" then
-        return OF.lang.fill("first to @s, or the last one left",
-            tostring(math.floor(target_seconds())))
-    end
-    local several = OF.gamemodes.option_showing(mode.key, "balls") == "several"
-    local n = crowns_for(#OF.util.connected_players(), several)
-    local ballWord = (n > 1) and (tostring(n) .. " balls") or "it"
-    if OF.gamemodes.option_showing(mode.key, "win") == "shine" then
-        return OF.lang.fill("hold @ for @s straight",
-            ballWord, tostring(math.floor(target_seconds())))
-    end
-    return OF.lang.fill("first to @s carrying @",
-        tostring(math.floor(target_seconds())), ballWord)
+if OF.gamemodes.option_showing(mode.key,"cut")~=nil
+and OF.gamemodes.option_showing(mode.key,"cut")~="never"
+and#OF.util.connected_players()>=a0 then
+return OF.lang.fill("first to @s, or the last one left",
+tostring(math.floor(T())))
 end
-
-function mode.setup(players, options)
-
-    if options ~= nil then options.target = OF.gamemodes.auto_target(mode, players, options) end
-    for _, entry in ipairs(players) do
-        OF.gamemodes.set_role(entry.localIndex, ROLE_HUNT)
-    end
-
-    OF.util.publish(TARGET_KEY, options.target or TARGET_SECONDS)
-
-    OF.util.report(OF.rules.lend("interactions", "crown",
-        PLAYER_INTERACTIONS_PVP))
-
-    local count = crown_count(#players)
-    OF.util.publish(ACTIVE_KEY, count)
-
-    if #players > 0 then
-        local it = OF.gamemodes.deal_it(players, count, false)
-        local slot = 1
-        for _, entry in ipairs(players) do
-            if slot > count then break end
-            if it[entry.localIndex] and entry.np ~= nil then
-                OF.util.publish(CROWN_KEYS[slot], entry.np.globalIndex)
-                slot = slot + 1
-            end
-        end
-
-        if slot <= count and players[1] ~= nil and players[1].np ~= nil then
-            for s = slot, count do
-                OF.util.publish(CROWN_KEYS[s], players[1].np.globalIndex)
-            end
-        end
-    end
-
-    local shineOn = OF.gamemodes.option_is("win", "shine")
-    local startNeed = options.target or TARGET_SECONDS
-    for slot = 1, MAX_CROWNS do
-        OF.util.publish(STREAK_KEYS[slot], 0)
-        OF.util.publish(NEED_KEYS[slot], (shineOn and slot <= count) and startNeed or nil)
-    end
+local cC=OF.gamemodes.option_showing(mode.key,"balls")=="several"
+local n=bf(#OF.util.connected_players(),cC)
+local current=OF.gamemodes.current()
+if current~=nil and current.key==mode.key and OF.gamemodes.state()~=OF.gamemodes.OFF then
+n=N()
 end
-
-function mode.late_join(localIndex)
-    return ROLE_HUNT
+local bP=(n>1)and(tostring(n).." balls")or"it"
+if OF.gamemodes.option_showing(mode.key,"win")=="shine"and not OF.teams.in_play()then
+return OF.lang.fill("hold @ for @s straight",
+bP,tostring(math.floor(T())))
 end
-
+return OF.lang.fill("first to @s carrying @",
+tostring(math.floor(T())),bP)
+end
+function mode.setup(players,aN)
+if aN~=nil then aN.target=OF.gamemodes.auto_target(mode,players,aN)end
+for _,entry in ipairs(players)do
+OF.gamemodes.set_role(entry.localIndex,G)
+end
+OF.util.publish(aP,aN.target or al)
+OF.util.report(OF.rules.lend("interactions","crown",
+PLAYER_INTERACTIONS_PVP))
+local count=bX(#players)
+OF.util.publish(aQ,count)
+if#players>0 then
+local it=OF.gamemodes.deal_it(players,count,false)
+local bo=1
+for _,entry in ipairs(players)do
+if bo>count then break end
+if it[entry.localIndex]and entry.np~=nil then
+OF.util.publish(O[bo],entry.np.globalIndex)
+bo=bo+1
+end
+end
+if bo<=count and players[1]~=nil and players[1].np~=nil then
+for s=bo,count do
+OF.util.publish(O[s],players[1].np.globalIndex)
+end
+end
+end
+local cD=OF.gamemodes.option_is("win","shine")and not OF.teams.in_play()
+local cg=aN.target or al
+for cs=1,aa do
+OF.util.publish(ab[cs],0)
+OF.util.publish(aC[cs],(cD and cs<=count)and cg or nil)
+end
+end
+function mode.late_join(cR)
+return G
+end
+function mode.rejoin_fresh()
+ah=0
+end
 function mode.on_start()
-    heardCrown = { near = false }
-    cutsDone = 0
-    held = 0
-    grace = 0
-    claimOut = 0
-    gaveSeq = 0
-
-    diedSeq = 0
-
-    diedClaimed = false
-    for slot = 1, MAX_CROWNS do
-        seenDied[slot] = {}
-        streak[slot] = 0
-        droppedAt[slot] = nil
-    end
-
+av={near=false}
+az=0
+ah=0
+aD=0
+U=0
+aL=0
+a_=0
+ad=false
+for b8=1,aa do
+ae[b8]={}
+ai[b8]=0
+ag[b8]=nil
+aw[b8]=nil
 end
-
+end
 function mode.cleanup()
-
-    OF.rules.give_back("interactions", "crown")
-    cutsDone = 0
-    heardCrown = { near = false }
-    held = 0
-    grace = 0
-    claimOut = 0
-    gaveSeq = 0
-
-    diedClaimed = false
-
-    for slot = 1, MAX_CROWNS do
-        seenGave[slot] = {}
-        seenDied[slot] = {}
-        droppedAt[slot] = nil
-        streak[slot] = 0
-    end
-    if OF.util.is_host() then
-        OF.util.publish(TARGET_KEY, nil)
-        OF.util.publish(ACTIVE_KEY, nil)
-        for slot = 1, MAX_CROWNS do
-            OF.util.publish(CROWN_KEYS[slot], -1)
-            OF.util.publish(STREAK_KEYS[slot], nil)
-            OF.util.publish(NEED_KEYS[slot], nil)
-        end
-    end
+OF.rules.give_back("interactions","crown")
+az=0
+av={near=false}
+ah=0
+aD=0
+U=0
+aL=0
+ad=false
+for bQ=1,aa do
+am[bQ]={}
+ae[bQ]={}
+ag[bQ]=nil
+ai[bQ]=0
+aw[bQ]=nil
 end
-
-local FULL_HEALTH = 0x880
-
-local function hold_the_meter()
-    if OF.gamemodes.role(0) ~= ROLE_HUNT then return end
-    if not OF.util.can_play(0) then return end
-    local m = gMarioStates[0]
-    if m == nil then return end
-    if (m.health or 0) < FULL_HEALTH then m.health = FULL_HEALTH end
-    m.hurtCounter = 0
-    if m.pos ~= nil then m.peakHeight = m.pos.y end
+if OF.util.is_host()then
+OF.util.publish(aP,nil)
+OF.util.publish(aQ,nil)
+for ct=1,aa do
+OF.util.publish(O[ct],-1)
+OF.util.publish(ab[ct],nil)
+OF.util.publish(aC[ct],nil)
 end
-
-local function step_the_waits()
-    if grace > 0 then grace = grace - 1 end
-    if claimOut > 0 then claimOut = claimOut - 1 end
 end
-
-local CHASE_RANGE = 450
-local function hear_the_chase()
-    local near = false
-    if my_slot() ~= nil and OF.gamemodes.role(0) == ROLE_HUNT then
-        for i = 1, MAX_PLAYERS - 1 do
-            if OF.gamemodes.role(i) == ROLE_HUNT and OF.util.can_play(i) then
-                local distance = OF.gamemodes.distance(0, i)
-                if distance ~= nil and distance <= CHASE_RANGE then near = true end
-            end
-        end
-    end
-    local warned = near and not heardCrown.near
-    if warned then OF.gamemodes.cue("hazard") end
-    heardCrown.near = near
-    return warned
 end
-
+local a8=0x880
+local function bp()
+if OF.gamemodes.role(0)~=G then return end
+if not OF.util.can_play(0)then return end
+local m=gMarioStates[0]
+if m==nil then return end
+if(m.health or 0)<a8 then m.health=a8 end
+m.hurtCounter=0
+if m.pos~=nil then m.peakHeight=m.pos.y end
+end
+local function bq()
+if aD>0 then aD=aD-1 end
+if U>0 then U=U-1 end
+end
+local b_=450
+local function br()
+local near=false
+if ay()~=nil and OF.gamemodes.role(0)==G then
+for i=1,MAX_PLAYERS-1 do
+if OF.gamemodes.role(i)==G and OF.util.can_play(i)and OF.groups.same_world(i)then
+local bR=OF.gamemodes.distance(0,i)
+if bR~=nil and bR<=b_ then near=true end
+end
+end
+end
+local ch=near and not av.near
+if ch then OF.gamemodes.cue("hazard")end
+av.near=near
+return ch
+end
 function mode.update()
-
-    if OF.gamemodes.state() == OF.gamemodes.ACTIVE then hold_the_meter() end
-
-    local every = cut_seconds()
-    if every ~= nil and OF.gamemodes.role(0) == ROLE_HUNT then
-        OF.gamemodes.tick_down(math.ceil(every - (OF.gamemodes.since_start() % every)))
-    end
-    hear_the_chase()
-    if my_slot() == nil then return end
-    if OF.gamemodes.role(0) ~= ROLE_HUNT then return end
-
-    held = held + 1
-
-    if held % 30 == 0 then
-        OF.util.publish_row(0, "ofScore", math.floor(held / 30))
-    end
-
-    local rate = carry_speed()
-    if rate > 1.0 then
-        local m = gMarioStates[0]
-        if m ~= nil then
-            OF.util.speed_up(m, math.min(m.intendedMag or 0, WALK_TARGET) * rate)
-        end
-    end
+if OF.gamemodes.state()==OF.gamemodes.ACTIVE then bp()end
+local every=ap()
+if every~=nil and OF.gamemodes.role(0)==G then
+OF.gamemodes.tick_down(math.ceil(every-(OF.gamemodes.since_start()%every)))
 end
-
-local function on_pvp_attack(attacker, victim, interaction)
-    if victim == nil or attacker == nil then return end
-    if victim.playerIndex ~= 0 then return end
-    if not OF.gamemodes.is_running() then return end
-    local current = OF.gamemodes.current()
-    if current == nil or current.key ~= "crown" then return end
-    if my_slot() == nil then return end
-    if grace > 0 then return end
-
-    if claimOut > 0 then return end
-    if OF.gamemodes.role(0) ~= ROLE_HUNT then return end
-
-    local takerLocal = attacker.playerIndex
-    if takerLocal == nil or takerLocal == 0 then return end
-    if OF.gamemodes.role(takerLocal) ~= ROLE_HUNT then return end
-
-    local np = gNetworkPlayers[takerLocal]
-    if np == nil or not np.connected then return end
-
-    if already_carrying(np.globalIndex, nil) then return end
-
-    grace = GRACE_FRAMES
-    claimOut = CLAIM_WAIT
-    gaveSeq = gaveSeq + 1
-
-    OF.util.publish_row(0, GAVE_TO, np.globalIndex)
-    OF.util.publish_row(0, GAVE_SEQ, gaveSeq .. ":" .. np.globalIndex)
+br()
+if ay()==nil then return end
+if OF.gamemodes.role(0)~=G then return end
+a6()
+ah=ah+1
+if ah%30==0 then
+OF.util.publish_row(0,"ofScore",math.floor(ah/30))
 end
-
+local rate=a5()
+if rate>1.0 then
+local m=gMarioStates[0]
+if m~=nil then
+OF.util.speed_up(m,math.min(m.intendedMag or 0,bW)*rate)
+end
+end
+end
+local function bz(bS,ci,cP)
+if ci==nil or bS==nil then return end
+if ci.playerIndex~=0 then return end
+if not OF.gamemodes.is_running()then return end
+local current=OF.gamemodes.current()
+if current==nil or current.key~="crown"then return end
+if ay()==nil then return end
+if aD>0 then return end
+if U>0 then return end
+if OF.gamemodes.role(0)~=G then return end
+local ax=bS.playerIndex
+if ax==nil or ax==0 then return end
+if OF.gamemodes.role(ax)~=G then return end
+local np=gNetworkPlayers[ax]
+if np==nil or not np.connected then return end
+if X(np.globalIndex,nil)then return end
+aD=aV
+U=b0
+aL=aL+1
+OF.util.publish_row(0,cy,np.globalIndex)
+OF.util.publish_row(0,bC,aL..":"..np.globalIndex)
+end
 function OF.gm_crown_read_gave(value)
-    if type(value) == "number" then return value, nil end
-    if type(value) ~= "string" then return 0, nil end
-    local seq, to = string.match(value, "^(%d+):(%d+)$")
-    if seq == nil then return 0, nil end
-    return tonumber(seq), tonumber(to)
+if type(value)=="number"then return value,nil end
+if type(value)~="string"then return 0,nil end
+local seq,to=string.match(value,"^(%d+):(%d+)$")
+if seq==nil then return 0,nil end
+return tonumber(seq),tonumber(to)
 end
-
-hook_event(HOOK_ON_PVP_ATTACK, on_pvp_attack)
-
-hook_event(HOOK_ON_DEATH, function(m)
-    if m == nil or m.playerIndex ~= 0 then return end
-    if not OF.gamemodes.is_running() then return end
-    local current = OF.gamemodes.current()
-    if current == nil or current.key ~= "crown" then return end
-    if my_slot() == nil then return end
-    if diedClaimed then return end
-    if OF.gamemodes.role(0) ~= ROLE_HUNT then return end
-
-    if not OF.util.can_play(0) then return end
-
-    diedClaimed = true
-    diedSeq = diedSeq + 1
-    OF.util.publish_row(0, DIED_SEQ, diedSeq)
+OF.gamemodes.hook("crown",HOOK_ON_PVP_ATTACK,bz)
+OF.gamemodes.hook("crown",HOOK_ON_DEATH,function(m)
+if m==nil or m.playerIndex~=0 then return end
+if not OF.gamemodes.is_running()then return end
+local current=OF.gamemodes.current()
+if current==nil or current.key~="crown"then return end
+if ay()==nil then return end
+if ad then return end
+if OF.gamemodes.role(0)~=G then return end
+if not OF.util.can_play(0)then return end
+ad=true
+a_=a_+1
+OF.util.publish_row(0,bD,a_)
 end)
-
-local function handed_over(slot)
-    streak[slot] = 0
-    local need = need_seconds(slot)
-    if need ~= nil then
-        OF.util.publish(NEED_KEYS[slot],
-            math.max(SHINE_FLOOR_SECONDS, need - SHINE_DROP_SECONDS))
-    end
+local function aJ(cu)
+ai[cu]=0
+local need=aj(cu)
+if need~=nil then
+OF.util.publish(aC[cu],
+math.max(aU,need-aW))
 end
-
+end
 function mode.host_update()
-    local count = active_count()
-
-    for slot = 1, count do
-        local playing = can_wear(slot)
-
-        local wearer = wearer_local(slot)
-        local stillIn = false
-        for _, entry in ipairs(playing) do
-            if entry.localIndex == wearer then stillIn = true end
-        end
-
-        if stillIn and wearer ~= nil then
-            local m = gMarioStates[wearer]
-            local np = gNetworkPlayers[wearer]
-            if m ~= nil and m.pos ~= nil and np ~= nil then
-                droppedAt[slot] = { x = m.pos.x, y = m.pos.y, z = m.pos.z,
-                    level = np.currLevelNum, area = np.currAreaIndex }
-            end
-        end
-
-        streak[slot] = streak[slot] + 1
-        if streak[slot] == 1 or streak[slot] % 30 == 0 then
-            OF.util.publish(STREAK_KEYS[slot], math.floor(streak[slot] / 30))
-        end
-
-        local pick = (not stillIn) and next_wearer(playing, slot) or nil
-        if pick ~= nil then
-            handed_over(slot)
-            OF.util.publish(CROWN_KEYS[slot], pick.np.globalIndex)
-            OF.notify.send_all("The ball was dropped - @ has it now", "warn", 4,
-                pick.np.name)
-            wearer = pick.localIndex
-        end
-
-        local movedOnDeath = false
-        if wearer ~= nil then
-            local row = gPlayerSyncTable[wearer]
-            local said = row ~= nil and row[DIED_SEQ] or 0
-            if type(said) ~= "number" then said = 0 end
-            if seenDied[slot][wearer] == nil then
-                seenDied[slot][wearer] = said
-            elseif said > seenDied[slot][wearer] then
-                seenDied[slot][wearer] = said
-                local poorest = lowest_scorer(playing, wearer)
-
-                if poorest ~= nil then
-                    local np = gNetworkPlayers[wearer]
-                    handed_over(slot)
-                    movedOnDeath = true
-                    OF.util.publish(CROWN_KEYS[slot], poorest.np.globalIndex)
-                    OF.notify.send_all("@ died with the ball - @ has it now",
-                        "warn", 4,
-                        (np ~= nil and np.name or ""),
-                        poorest.np.name)
-                    wearer = poorest.localIndex
-                end
-            end
-        end
-
-        if wearer ~= nil and not movedOnDeath then
-            local row = gPlayerSyncTable[wearer]
-            local said, toGlobal = OF.gm_crown_read_gave(row ~= nil and row[GAVE_SEQ] or 0)
-
-            if seenGave[slot][wearer] == nil then
-                seenGave[slot][wearer] = said
-            elseif said > seenGave[slot][wearer] then
-                seenGave[slot][wearer] = said
-                local toLocal = type(toGlobal) == "number"
-                    and OF.util.local_from_global(toGlobal) or nil
-
-                if toLocal ~= nil and toLocal ~= wearer
-                    and OF.gamemodes.role(toLocal) == ROLE_HUNT
-                    and not already_carrying(toGlobal, slot) then
-                    handed_over(slot)
-                    OF.util.publish(CROWN_KEYS[slot], toGlobal)
-                end
-            end
-        end
-    end
-
-    if knockout_step(count) then return end
-
-    local target = target_seconds()
-
-    if OF.teams.in_play() then
-        for _, team in ipairs(OF.teams.LIST) do
-            if OF.teams.score(team.key) >= target then
-                OF.gamemodes.finish(OF.teams.result_text(),
-                    OF.gamemodes.team_winner(team))
-                return
-            end
-        end
-        return
-    end
-
-    if OF.gamemodes.option_now("win") == "shine" then
-        for slot = 1, count do
-            local need = need_seconds(slot)
-            local w = wearer_local(slot)
-            if need ~= nil and w ~= nil and gNetworkPlayers[w] ~= nil
-                and math.floor(streak[slot] / 30) >= need then
-                OF.gamemodes.finish("@ won - the ball held unbroken.",
-                    gNetworkPlayers[w].name, gNetworkPlayers[w].name)
-                return
-            end
-        end
-        return
-    end
-
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_HUNT)) do
-        if score_of(entry.localIndex) >= target then
-            OF.gamemodes.finish("@ won - the ball carried longest.", entry.np.name, entry.np.name)
-            return
-        end
-    end
+local count=N()
+for R=1,count do
+local bs=cq(R)
+local J=P(R)
+local bt=false
+for _,entry in ipairs(bs)do
+if entry.localIndex==J then bt=true end
 end
-
+if bt and J~=nil then
+local m=gMarioStates[J]
+local c7=gNetworkPlayers[J]
+if m~=nil and m.pos~=nil and c7~=nil then
+ag[R]={x=m.pos.x,y=m.pos.y,z=m.pos.z,
+level=c7.currLevelNum,area=c7.currAreaIndex}
+end
+end
+ai[R]=ai[R]+1
+if ai[R]==1 or ai[R]%30==0 then
+OF.util.publish(ab[R],math.floor(ai[R]/30))
+end
+local pick=(not bt)and bZ(bs,R)or nil
+if pick~=nil then
+aJ(R)
+OF.util.publish(O[R],pick.np.globalIndex)
+OF.groups.toast("MODE","The ball was dropped - @ has it now","warn",4,
+pick.np.name)
+J=pick.localIndex
+end
+if J~=aw[R]then
+aw[R]=J
+if J~=nil then
+am[R][J]=nil
+ae[R][J]=nil
+end
+end
+local aY=false
+if J~=nil then
+local row=gPlayerSyncTable[J]
+local bT=row~=nil and row[bD]or 0
+if type(bT)~="number"then bT=0 end
+if ae[R][J]==nil then
+ae[R][J]=bT
+elseif bT>ae[R][J]then
+ae[R][J]=bT
+local a1=bx(bs,J)
+if a1~=nil then
+local de=gNetworkPlayers[J]
+aJ(R)
+aY=true
+OF.util.publish(O[R],a1.np.globalIndex)
+OF.groups.toast("MODE","@ died with the ball - @ has it now",
+"warn",4,
+(de~=nil and de.name or""),
+a1.np.name)
+J=a1.localIndex
+end
+end
+end
+if J~=nil and not aY then
+local row=gPlayerSyncTable[J]
+local cv,aR=OF.gm_crown_read_gave(row~=nil and row[bC]or 0)
+if am[R][J]==nil then
+am[R][J]=cv
+elseif cv>am[R][J]then
+am[R][J]=cv
+local bu=type(aR)=="number"
+and OF.util.local_from_global(aR)or nil
+if bu~=nil and bu~=J
+and OF.gamemodes.role(bu)==G
+and not X(aR,R)then
+aJ(R)
+OF.util.publish(O[R],aR)
+end
+end
+end
+end
+if aT(count)then return end
+local target=T()
+if OF.teams.in_play()then
+for _,c8 in ipairs(OF.teams.LIST)do
+if OF.teams.score(c8.key)>=target then
+OF.gamemodes.finish(OF.teams.result_text(),
+OF.gamemodes.team_winner((OF.teams.leader())))
+return
+end
+end
+return
+end
+if OF.gamemodes.option_now("win")=="shine"then
+for cw=1,count do
+local need=aj(cw)
+local w=P(cw)
+if need~=nil and w~=nil and gNetworkPlayers[w]~=nil
+and math.floor(ai[cw]/30)>=need then
+OF.gamemodes.finish("@ won - the ball held unbroken.",
+gNetworkPlayers[w].name,gNetworkPlayers[w].name)
+return
+end
+end
+return
+end
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+if aA(entry.localIndex)>=target then
+OF.gamemodes.finish("@ won - the ball carried longest.",entry.np.name,entry.np.name)
+return
+end
+end
+end
 function mode.on_timeout()
-    if OF.teams.in_play() then
-        local winner = OF.teams.leader()
-        OF.gamemodes.finish(OF.teams.result_text(), OF.gamemodes.team_winner(winner))
-        return
-    end
-
-    local bestScore, names = OF.gamemodes.best_of(
-        OF.gamemodes.with_role(ROLE_HUNT),
-        function(entry) return score_of(entry.localIndex) end)
-    if bestScore == nil or bestScore <= 0 then
-        OF.gamemodes.finish("Nobody held the ball.")
-    elseif #names > 1 then
-        OF.gamemodes.finish("Time - a draw at @ each.", nil, bestScore)
-    else
-        OF.gamemodes.finish("@ wins with @ seconds.", names[1], names[1], bestScore)
-    end
+if OF.teams.in_play()then
+local cN=OF.teams.leader()
+OF.gamemodes.finish(OF.teams.result_text(),OF.gamemodes.team_winner(cN))
+return
 end
-
-local function make_crown_hook(slot)
-    return function(tag, oldVal, newVal)
-
-        if OF.util.asks(OF.guard, "repair")
-            and OF.guard.repair(CROWN_KEYS[slot]) then return end
-
-        local current = OF.gamemodes.current()
-        if current == nil or current.key ~= "crown" then return end
-
-        if slot > active_count() then return end
-        local np = gNetworkPlayers[0]
-        if np == nil then return end
-
-        if newVal == np.globalIndex then
-
-            claimOut = 0
-
-            grace = GRACE_FRAMES
-
-            diedClaimed = false
-
-            local bounty = bounty_seconds(slot)
-            if bounty > 0 then
-                held = held + bounty * 30
-                OF.util.publish_row(0, "ofScore", math.floor(held / 30))
-
-                if OF.util.asks(OF.hud, "banner") then
-                    OF.hud.banner("medal", "+" .. tostring(bounty) .. "s", nil, { tone = "good" })
-                end
-            end
-
-            OF.gamemodes.cue("good")
-        elseif oldVal == np.globalIndex then
-
-            claimOut = 0
-
-            if OF.util.asks(OF.hud, "banner") then
-                OF.hud.banner("objective", OF.lang.t("BALL TAKEN"), nil, { side = "them" })
-            end
-        end
-    end
+local aI,names=OF.gamemodes.best_of(
+OF.gamemodes.with_role(G),
+function(entry)return aA(entry.localIndex)end)
+if aI==nil or aI<=0 then
+OF.gamemodes.finish("Nobody held the ball.")
+elseif#names>1 then
+OF.gamemodes.finish("Time - a draw at @ each.",nil,aI)
+else
+OF.gamemodes.finish("@ wins with @ seconds.",names[1],names[1],aI)
 end
-
-hook_on_sync_table_change(gGlobalSyncTable, CROWN_KEYS[1], 0, make_crown_hook(1))
-hook_on_sync_table_change(gGlobalSyncTable, CROWN_KEYS[2], 0, make_crown_hook(2))
-hook_on_sync_table_change(gGlobalSyncTable, CROWN_KEYS[3], 0, make_crown_hook(3))
-
+end
+local function ak(cx)
+return function(tag,aZ,cj)
+if OF.util.asks(OF.guard,"repair")
+and OF.guard.repair(O[cx])then return end
+if cj==aZ then return end
+local current=OF.gamemodes.current()
+if current==nil or current.key~="crown"then return end
+if cx>N()then return end
+local c9=gNetworkPlayers[0]
+if c9==nil then return end
+if cj==c9.globalIndex then
+U=0
+aD=aV
+ad=false
+local bounty=bl(cx)
+local ck=type(aZ)=="number"and aZ>=0 and OF.util.local_from_global(aZ)or nil
+if bounty>0 and OF.teams.in_play()and ck~=nil and OF.teams.same(0,ck)then
+bounty=0
+end
+if bounty>0 then
+a6()
+ah=ah+bounty*30
+OF.util.publish_row(0,"ofScore",math.floor(ah/30))
+if OF.util.asks(OF.hud,"banner")then
+OF.hud.banner("medal","+"..tostring(bounty).."s",nil,{tone="good"})
+end
+end
+OF.gamemodes.cue("good")
+elseif aZ==c9.globalIndex then
+U=0
+if OF.util.asks(OF.hud,"banner")then
+OF.hud.banner("objective",OF.lang.t("BALL TAKEN"),nil,{side="them"})
+end
+end
+end
+end
+hook_on_sync_table_change(gGlobalSyncTable,O[1],0,ak(1))
+hook_on_sync_table_change(gGlobalSyncTable,O[2],0,ak(2))
+hook_on_sync_table_change(gGlobalSyncTable,O[3],0,ak(3))
 function mode.hud()
-
-    if OF.gamemodes.role(0) == ROLE_OUT then
-        OF.gamemodes.out_banner("Cut")
-        return
-    end
-
-    local target = target_seconds()
-    local count = active_count()
-    local mySlot = my_slot()
-
-    local action, word = mode.prompt_now()
-    if action ~= nil and OF.util.asks(OF.hud, "prompt") then
-        OF.hud.prompt(action, OF.lang.t(word), nil, { id = "crown" })
-    end
-
-    if not OF.util.asks(OF.hud, "state_line") then return end
-    local state = OF.hud.state_line
-    if mySlot ~= nil then
-        local fig
-        if OF.gamemodes.option_now("win") == "shine" then
-            fig = tostring(held_seconds(mySlot)) .. "/" .. tostring(need_seconds(mySlot) or target)
-        else
-            fig = math.floor(held / 30)
-        end
-        state("mine", OF.lang.t("You have it"), { prio = 60, tone = "target", figure = fig })
-    else
-        local nearest, nearestDist, any = nil, nil, false
-        for slot = 1, count do
-            local wearer = wearer_local(slot)
-            if wearer ~= nil then
-                any = true
-                local distance = OF.gamemodes.distance(0, wearer)
-                if distance ~= nil and (nearestDist == nil or distance < nearestDist) then
-                    nearest, nearestDist = wearer, distance
-                end
-            end
-        end
-        if nearest ~= nil then
-            state("theirs", OF.lang.fill("@ has it",
-                OF.util.short_name(OF.util.plain(gNetworkPlayers[nearest].name), 10)),
-                { prio = 50, tone = "warn" })
-        elseif not any then
-            state("free", OF.lang.t("Ball free"), { prio = 40, tone = "target" })
-        end
-    end
-    local every = cut_seconds()
-    if every ~= nil then
-        local left = math.ceil(every - (OF.gamemodes.since_start() % every))
-        if left <= 5 then
-            state("cut", OF.lang.t("Cut in"), { prio = 70, tone = "bad", urgent = true, figure = left })
-        end
-    end
+if OF.gamemodes.role(0)==aO then
+OF.gamemodes.out_banner("Cut")
+return
 end
-
-mode.presets = {
-    { key = "classic", name = "Classic", help = "the usual round", sets = {} },
-    { key = "shine", name = "Keep Away", help = "one unbroken carry wins; the ball makes you quicker",
-      sets = { win = "shine", carry = "quicker" } },
-    { key = "elimination", name = "Elimination", help = "several balls, the lowest cut every thirty seconds",
-      sets = { cut = "thirty", balls = "several" } },
+local target=T()
+local count=N()
+local bk=ay()
+local cl,word=mode.prompt_now()
+if cl~=nil and OF.util.asks(OF.hud,"prompt")then
+OF.hud.prompt(cl,OF.lang.t(word),nil,{id="crown"})
+end
+if not OF.util.asks(OF.hud,"state_line")then return end
+local bA=OF.hud.state_line
+if bk~=nil then
+local cO
+if aj(bk)~=nil then
+cO=tostring(bE(bk)).."/"..tostring(aj(bk))
+else
+cO=math.floor(ah/30)
+end
+bA("mine",OF.lang.t("You have it"),{prio=60,tone="target",figure=cO})
+else
+local bw,aK,any=nil,nil,false
+for da=1,count do
+local bU=P(da)
+if bU~=nil then
+any=true
+local bd=OF.gamemodes.distance(0,bU)
+if bd~=nil and(aK==nil or bd<aK)then
+bw,aK=bU,bd
+end
+end
+end
+if bw~=nil then
+bA("theirs",OF.lang.fill("@ has it",
+OF.util.display_name(gNetworkPlayers[bw].name)),
+{prio=50,tone="warn"})
+elseif not any then
+bA("free",OF.lang.t("Ball free"),{prio=40,tone="target"})
+end
+end
+local every=ap()
+if every~=nil then
+local left=math.ceil(every-(OF.gamemodes.since_start()%every))
+if left<=5 then
+bA("cut",OF.lang.t("Cut in"),{prio=70,tone="bad",urgent=true,figure=left})
+end
+end
+end
+mode.presets={
+{key="classic",name="Classic",help="the usual round",sets={}},
+{key="shine",name="Keep Away",help="one unbroken carry wins; the ball makes you quicker",
+sets={win="shine",carry="quicker"},shownIf=aH},
+{key="elimination",name="Elimination",help="several balls, the lowest cut every thirty seconds",
+sets={cut="thirty",balls="several"},shownIf=aH},
 }
-
 function mode.scenery()
-    step_the_waits()
-    place_crown()
+bq()
+bY()
 end
-
 function mode.before_mario_update(m)
-    if m == nil or m.playerIndex ~= 0 then return end
-    if OF.gamemodes.role(0) == ROLE_OUT then OF.gamemodes.set_ghost(true) end
+if m==nil or m.playerIndex~=0 then return end
+if OF.gamemodes.role(0)==aO then OF.gamemodes.set_ghost(true)end
 end
-
-mode.target_now = target_seconds
-
-mode.roundKeys = { "ofCrown", "ofCrown2", "ofCrown3" }
+mode.target_now=T
+mode.roundKeys={"ofM_Crown","ofM_Crown2","ofM_Crown3"}
+function mode.pauseControls()
+return OF.pause.walking({attack=OF.lang.t("Hit the carrier to take the ball")})
+end
+function mode.glows(b9)
+for db=1,N()do
+if P(db)==b9 then return"target"end
+end
+return nil
+end
+function mode.death_place(from)
+return OF.gamemodes.side_death_place(from,mode)
+end
+mode.contract={
+respawn="team",
+syncKeys={"ofM_Crown","ofM_Crown2","ofM_Crown3","ofM_CrownActive","ofM_CrownNeed",
+"ofM_CrownNeed2","ofM_CrownNeed3","ofM_CrownStreak","ofM_CrownStreak2",
+"ofM_CrownStreak3","ofM_CrownTarget"},
+leaves=function(_,_)end,
+endStats={},
+controls={},
+rules="Carry the ball - every second with it counts; hit the carrier to take it. First to the target wins.",
+}
 OF.gamemodes.register(mode)

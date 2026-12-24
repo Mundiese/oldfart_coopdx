@@ -1,770 +1,848 @@
-OF = OF or {}
-
-local ROLE_RUNNER = "the runner"
-local ROLE_HUNTER = "hunting"
-local RUNNER_KEY = "ofMhRunner"
-local TAGS_ROW = "ofMhDied"
-local CARD_ROW = "ofMhCard"
-local GOAL_X     = "ofHillX"
-local GOAL_Y     = "ofHillY"
-local GOAL_Z     = "ofHillZ"
-local GOAL_LEVEL = "ofHillLevel"
-local GOAL_AREA  = "ofHillArea"
-local GOAL_HERE = { level = LEVEL_BITS, area = 1, x = 351, y = 6652, z = -6030 }
-
-local GOAL_STOPS = { fifteen = 15, eight = 8, thirty = 30, fifty = 50, seventy = 70 }
-local TAG_STOPS = { one = 1, two = 2, three = 3 }
-
-local TAG_AUTO_FROM = 9
-local BOWSER_BACKSTOP = 40 * 60
-
-local HEAD_BASE, HEAD_PER, HEAD_FROM = 15, 2, 6
-local PULSE_EVERY, PULSE_SHOWN = 12, 2
-local TAG_GRACE_FRAMES = 3 * 30
-local CLIMB_BAND = 150
-local METAL = MODEL_STATE_METAL or 0x200
-
-local here = { head = HEAD_BASE, tagSafeUntil = -1, counted = {}, keys = 0,
-               card = nil, tookGrand = false, pulseSeen = -1 }
-
-local function now_frame()
-    return OF.util.optional("get_global_timer", 0) or 0
+OF=OF or{}
+local N="the runner"
+local G="hunting"
+local ag="ofM_MhRunner"
+local aM="ofM_MhHead"
+local aN="ofMhDied"
+local ax="ofMhCard"
+local a3="ofM_HillX"
+local a4="ofM_HillY"
+local a5="ofM_HillZ"
+local ay="ofM_HillLevel"
+local aD="ofM_HillArea"
+local ak={level=LEVEL_BITS,area=1,x=351,y=6652,z=-6030}
+local ah={fifteen=15,eight=8,thirty=30,fifty=50,seventy=70}
+local aE={one=1,two=2,three=3}
+local aB=9
+local aR=40*60
+local a1,bH,bE=15,2,6
+local ab,av=12,2
+local ad=3*30
+local aS=150
+local bM=MODEL_STATE_METAL or 0x200
+local here={head=a1,tagSafeUntil=-1,counted={},keys=0,
+card=nil,tookGrand=false,pulseSeen=-1}
+local function aa()
+return OF.util.optional("get_global_timer",0)or 0
 end
-
-local function runner_global()
-    local value = gGlobalSyncTable[RUNNER_KEY]
-    if type(value) ~= "number" then return -1 end
-    return value
+local function aC()
+local value=gGlobalSyncTable[ag]
+if type(value)~="number"then return-1 end
+return value
 end
-
-local function runner_local()
-    local target = runner_global()
-    if target < 0 then return nil end
-    return OF.util.local_from_global(target)
+local function J()
+local target=aC()
+if target<0 then return nil end
+return OF.util.local_from_global(target)
 end
-
-local function am_runner()
-    local np = gNetworkPlayers[0]
-    return np ~= nil and np.globalIndex == runner_global()
-        and OF.gamemodes.role(0) == ROLE_RUNNER
+local function P()
+local ck=gNetworkPlayers[0]
+return ck~=nil and ck.globalIndex==aC()
+and OF.gamemodes.role(0)==N
 end
-
-local function bowser_hunt()
-    return OF.gamemodes.option_now("hunt") == "bowser"
+local function T()
+return OF.gamemodes.option_now("hunt")=="bowser"
 end
-
-local function star_goal()
-    return GOAL_STOPS[OF.gamemodes.option_now("goal") or "fifteen"] or GOAL_STOPS.fifteen
+local function aq()
+return ah[OF.gamemodes.option_now("goal")or"fifteen"]or ah.fifteen
 end
-
-local function tags_wanted()
-    local pick = OF.gamemodes.option_now("tags") or "one"
-    if pick == "auto" then
-        return #OF.gamemodes.with_role(ROLE_HUNTER) >= TAG_AUTO_FROM and 2 or 1
-    end
-    return TAG_STOPS[pick] or TAG_STOPS.one
+local ai=nil
+local function U()
+local pick=OF.gamemodes.option_now("tags")or"two"
+if pick=="auto"then
+if ai~=nil then return ai end
+return#OF.gamemodes.with_role(G)>=aB and 2 or 1
 end
-
-local function row_number(localIndex, key)
-    local row = localIndex ~= nil and gPlayerSyncTable[localIndex] or nil
-    local value = row ~= nil and tonumber(row[key]) or nil
-    if value == nil or value < 0 then return 0 end
-    return math.floor(value)
+return aE[pick]or aE.two
 end
-
-local function stars_of(localIndex) return row_number(localIndex, "ofScore") end
-local function tags_of(localIndex) return row_number(localIndex, TAGS_ROW) end
-
-local function card_of(localIndex)
-    local row = localIndex ~= nil and gPlayerSyncTable[localIndex] or nil
-    local text = row ~= nil and row[CARD_ROW] or nil
-    local keys, coins = string.match(type(text) == "string" and text or "", "^(%d+) (%d+)$")
-    return tonumber(keys) or 0, tonumber(coins) or 0
+local function aT(aU,key)
+local row=aU~=nil and gPlayerSyncTable[aU]or nil
+local value=row~=nil and tonumber(row[key])or nil
+if value==nil or value<0 then return 0 end
+return math.floor(value)
 end
-
-local function backstop(variant, goal)
-    if variant == "bowser" then return BOWSER_BACKSTOP end
-    return 360 + 60 * (goal or GOAL_STOPS.fifteen)
+local function ae(bj)return aT(bj,"ofScore")end
+local function am(bk)return aT(bk,aN)end
+local function bg(aV)
+local row=aV~=nil and gPlayerSyncTable[aV]or nil
+local text=row~=nil and row[ax]or nil
+local keys,coins=string.match(type(text)=="string"and text or"","^(%d+) (%d+)$")
+return tonumber(keys)or 0,tonumber(coins)or 0
 end
-
-local function head_for(hunters)
-    return HEAD_BASE + HEAD_PER * math.max(0, (hunters or 0) - HEAD_FROM)
+local function aO(variant,cb)
+if variant=="bowser"then return aR end
+return 360+60*(cb or ah.fifteen)
 end
-
-local function head_start_left()
-    if not OF.gamemodes.is_running() then return 0 end
-    return math.max(0, here.head - OF.gamemodes.elapsed())
+local function a6(bT)
+return a1+bH*math.max(0,(bT or 0)-bE)
 end
-
-local function pulse_on(since)
-    since = since or OF.gamemodes.since_start()
-    local after = since - here.head
-    if after < 0 then return false end
-    return (after % PULSE_EVERY) < PULSE_SHOWN
+local function O()
+if not OF.gamemodes.is_running()then return 0 end
+return math.max(0,here.head-OF.gamemodes.elapsed())
 end
-
-local function pulse_in(since)
-    since = since or OF.gamemodes.since_start()
-    local after = since - here.head
-    if after < 0 then return math.ceil(-after) end
-    return math.ceil(PULSE_EVERY - (after % PULSE_EVERY))
+local function aP(bl)
+bl=bl or OF.gamemodes.since_start()
+local after=bl-here.head
+if after<0 then return false end
+return(after%ab)<av
 end
-
-local function goal()
-    local x = gGlobalSyncTable[GOAL_X]
-    if type(x) ~= "number" then return nil end
-    return { x = x, y = gGlobalSyncTable[GOAL_Y] or 0, z = gGlobalSyncTable[GOAL_Z] or 0,
-             level = gGlobalSyncTable[GOAL_LEVEL], area = gGlobalSyncTable[GOAL_AREA] }
+local function bI(bn)
+bn=bn or OF.gamemodes.since_start()
+local after=bn-here.head
+if after<0 then return math.ceil(-after)end
+return math.ceil(ab-(after%ab))
 end
-
-local function climb_sign(at)
-    local m = gMarioStates[0]
-    if at == nil or m == nil or m.pos == nil then return 0 end
-    local up = (tonumber(at.y) or 0) - (tonumber(m.pos.y) or 0)
-    if up >= CLIMB_BAND then return 1 end
-    if up <= -CLIMB_BAND then return -1 end
-    return 0
+local function bV()
+local x=gGlobalSyncTable[a3]
+if type(x)~="number"then return nil end
+return{x=x,y=gGlobalSyncTable[a4]or 0,z=gGlobalSyncTable[a5]or 0,
+level=gGlobalSyncTable[ay],area=gGlobalSyncTable[aD]}
 end
-
-local function bearing_to(at)
-    local m = gMarioStates[0]
-    if at == nil or m == nil or m.pos == nil then return nil end
-    if gLakituState == nil or gLakituState.pos == nil then return nil end
-    local toTarget = OF.util.optional("atan2s", nil,
-        (tonumber(at.z) or 0) - m.pos.z, (tonumber(at.x) or 0) - m.pos.x)
-    local toCamera = OF.util.optional("atan2s", nil,
-        m.pos.z - gLakituState.pos.z, m.pos.x - gLakituState.pos.x)
-    if toTarget == nil or toCamera == nil then return nil end
-    return toTarget - toCamera
+local function bo(at)
+local m=gMarioStates[0]
+if at==nil or m==nil or m.pos==nil then return 0 end
+local up=(tonumber(at.y)or 0)-(tonumber(m.pos.y)or 0)
+if up>=aS then return 1 end
+if up<=-aS then return-1 end
+return 0
 end
-
-local function draw_needle(cx, cy, radius, ticks, r, g, b, alpha, climb)
-    if djui_hud_render_line == nil or djui_hud_set_color == nil then return false end
-    local angle = ticks * math.pi / 0x8000
-    local tipX, tipY = cx + math.sin(angle) * radius, cy - math.cos(angle) * radius
-    djui_hud_set_color(OF.util.byte(r), OF.util.byte(g), OF.util.byte(b), OF.util.byte(alpha))
-    djui_hud_render_line(cx, cy, tipX, tipY, 4)
-    local ux, uy = (tipX - cx) / radius, (tipY - cy) / radius
-    for _, turn in ipairs({ 0.6, -0.6 }) do
-        local cosT, sinT = math.cos(turn), math.sin(turn)
-        local bx, by = -ux * cosT + uy * sinT, -uy * cosT - ux * sinT
-        djui_hud_render_line(tipX, tipY, tipX + bx * radius * 0.35, tipY + by * radius * 0.35, 4)
-    end
-    if climb ~= nil and climb ~= 0 then
-        local markX, reach = cx + radius * 1.15, radius * 0.30
-        local tip = cy - reach * climb
-        for _, side in ipairs({ -1, 1 }) do
-            djui_hud_render_line(markX, tip, markX + reach * 0.7 * side, tip + reach * climb, 4)
-        end
-    end
-    if djui_hud_set_rotation ~= nil then djui_hud_set_rotation(0, 0, 0) end
-    return true
+local function bp(at)
+local m=gMarioStates[0]
+if at==nil or m==nil or m.pos==nil then return nil end
+if gLakituState==nil or gLakituState.pos==nil then return nil end
+local a7=OF.util.optional("atan2s",nil,
+(tonumber(at.z)or 0)-m.pos.z,(tonumber(at.x)or 0)-m.pos.x)
+local a8=OF.util.optional("atan2s",nil,
+m.pos.z-gLakituState.pos.z,m.pos.x-gLakituState.pos.x)
+if a7==nil or a8==nil then return nil end
+return a7-a8
 end
-
-local mode = {
-    key = "manhunt",
-
-    noLeaderMark = true,
-    name = "Manhunt",
-    clockRuns = true,
-    collectsStars = true,
-    shellRides = true,
-    blurb = "one Runner plays the game, everybody else hunts them",
-    aims = {
-        [ROLE_RUNNER] = "Reach your goal before the Hunters tag you.",
-        [ROLE_HUNTER] = "Tag the Runner before they reach their goal.",
-    },
-    how = "One Runner plays the game; everybody else hunts.\n"
-        .. "Star Hunt: the Runner wins on the stars set below.\n"
-        .. "Bowser Hunt: the Runner wins on the Grand Star.\n"
-        .. "The Hunters start blind while the Runner runs.\n"
-        .. "Tag: a hit, or a touch on a pole or in water.\n"
-        .. "A Runner who dies respawns; only a tag counts.\n"
-        .. "Only the Runner takes stars, coins and keys.\n"
-        .. "The compass shows the Runner every 12 seconds.",
-    minPlayers = 2,
-    maps = "own",
-    wholeGame = true,
-    cheatsGiven = OF.gamemodes.water_rule("chase", { nodialog = 1, nodance = 1 }),
-    startPlace = { level = LEVEL_CASTLE_GROUNDS, area = 1, act = 0 },
-    wingCap = true,
-    realActs = true,
-    fightsBosses = true,
-    room = { rules = { interactions = PLAYER_INTERACTIONS_NONE } },
-    music = SEQ_LEVEL_BOSS_KOOPA_FINAL,
-    defaultLimit = backstop("stars", GOAL_STOPS.fifteen),
-    teams = false,
-
-    caps = { tiebreak = false },
-
-    noMatchPoint = true,
-    roleNoun = { [ROLE_RUNNER] = "Runner", [ROLE_HUNTER] = "Hunter" },
-    options = {
-        { key = "hunt", name = "What the Runner plays for",
-          help = "a number of stars, or the whole game to the Grand Star",
-          choices = {
-              { key = "stars", name = "Star Hunt",
-                help = "any stars count; star doors as the game has them" },
-              { key = "bowser", name = "Bowser Hunt",
-                help = "the Grand Star; star doors and stairs open" },
-          } },
-
-        { key = "goal", name = "Stars the Runner needs",
-          help = "Star Hunt's goal; Hunters win when the time runs out",
-          shownIf = { hunt = "stars" },
-          choices = {
-              { key = "fifteen", name = "15 stars", help = "Hunters win after 21 minutes" },
-              { key = "eight", name = "8 stars", help = "a short hunt - Hunters win after 14 minutes" },
-              { key = "thirty", name = "30 stars", help = "a long hunt - Hunters win after 36 minutes" },
-              { key = "fifty", name = "50 stars", help = "Hunters win after 56 minutes" },
-              { key = "seventy", name = "70 stars", help = "Hunters win after 76 minutes" },
-          } },
-        { key = "tags", name = "Tags to catch the Runner",
-          help = "how many tags the Hunters need",
-          choices = {
-              { key = "one", name = "one tag", help = "one touch and it is over" },
-              { key = "auto", name = "auto", help = "one tag up to 8 Hunters, two from 9" },
-              { key = "two", name = "two tags", help = "one escape forgiven" },
-              { key = "three", name = "three tags", help = "a long chase" },
-          } },
-        { key = "replay", name = "Replay at the end",
-          help = "the seconds before the round was decided, again",
-          choices = {
-              { key = "short", name = "the last three seconds",
-                help = "played inside the ending - no extra wait" },
-              { key = "long", name = "the last six seconds",
-                help = "the ending waits three seconds more" },
-              { key = "off", name = "no replay",
-                help = "the winner's line over the world, as before" },
-          } },
-    },
+local function aK(cx,cy,al,b3,r,g,b,b4,climb)
+if djui_hud_render_line==nil or djui_hud_set_color==nil then return false end
+local bN=b3*math.pi/0x8000
+local bq,br=cx+math.sin(bN)*al,cy-math.cos(bN)*al
+djui_hud_set_color(OF.util.byte(r),OF.util.byte(g),OF.util.byte(b),OF.util.byte(b4))
+djui_hud_render_line(cx,cy,bq,br,4)
+local ux,uy=(bq-cx)/al,(br-cy)/al
+for _,turn in ipairs({0.6,-0.6})do
+local bW,bX=math.cos(turn),math.sin(turn)
+local cq,by=-ux*bW+uy*bX,-uy*bW-ux*bX
+djui_hud_render_line(bq,br,bq+cq*al*0.35,br+by*al*0.35,4)
+end
+if climb~=nil and climb~=0 then
+local bO,bs=cx+al*1.15,al*0.30
+local ca=cy-bs*climb
+for _,cc in ipairs({-1,1})do
+djui_hud_render_line(bO,ca,bO+bs*0.7*cc,ca+bs*climb,4)
+end
+end
+if djui_hud_set_rotation~=nil then djui_hud_set_rotation(0,0,0)end
+return true
+end
+local mode={
+key="manhunt",
+quickExit=true,
+contract={
+syncKeys={"ofM_MhHead","ofM_MhRunner"},
+late="play",
+death="engine",
+leaves=function(_,_)
+end,
+endStats={"Score"},
+controls={},
+rules="The Runner plays the game for the stars or the Grand Star, as set. The Hunters tag the Runner before that happens.",
+},
+noLeaderMark=true,
+name="Manhunt",
+clockRuns=true,
+collectsStars=true,
+shellRides=true,
+blurb="one Runner plays the game, everybody else hunts them",
+aims={
+[N]="Reach your goal before the Hunters tag you.",
+[G]="Tag the Runner before they reach their goal.",
+},
+how="One Runner plays the game; everybody else hunts.\n"
+.."Star Hunt: the Runner wins on the stars set below.\n"
+.."Bowser Hunt: the Runner wins on the Grand Star.\n"
+.."The Hunters start blind while the Runner runs.\n"
+.."Tag: a hit, or a touch on a pole or in water.\n"
+.."A Runner who dies respawns; only a tag counts.\n"
+.."Only the Runner takes stars, coins and keys.\n"
+.."The compass shows the Runner every 12 seconds.",
+minPlayers=2,
+maps="own",
+wholeGame=true,
+cheatsGiven=OF.gamemodes.water_rule("chase",{nodialog=1,nodance=1}),
+startPlace={level=LEVEL_CASTLE_GROUNDS,area=1,act=0},
+wingCap=true,
+realActs=true,
+allActs=false,
+fightsBosses=true,
+room={rules={interactions=PLAYER_INTERACTIONS_NONE}},
+music=SEQ_LEVEL_BOSS_KOOPA_FINAL,
+defaultLimit=aO("stars",ah.fifteen),
+teams=false,
+caps={tiebreak=false},
+noMatchPoint=true,
+roleNoun={[N]="Runner",[G]="Hunter"},
+options={
+{key="hunt",name="What the Runner plays for",
+help="a number of stars, or the whole game to the Grand Star",
+choices={
+{key="stars",name="Star Hunt",
+help="any stars count; star doors as the game has them"},
+{key="bowser",name="Bowser Hunt",
+help="the Grand Star; star doors and stairs open"},
+}},
+{key="goal",name="Stars the Runner needs",
+help="Star Hunt's goal; Hunters win when the time runs out",
+shownIf={hunt="stars"},
+choices={
+{key="fifteen",name="15 stars",help="Hunters win after 21 minutes"},
+{key="eight",name="8 stars",help="a short hunt - Hunters win after 14 minutes"},
+{key="thirty",name="30 stars",help="a long hunt - Hunters win after 36 minutes"},
+{key="fifty",name="50 stars",help="Hunters win after 56 minutes"},
+{key="seventy",name="70 stars",help="Hunters win after 76 minutes"},
+}},
+{key="tags",name="Tags to catch the Runner",
+help="how many tags the Hunters need",
+choices={
+{key="two",name="two tags",help="one escape forgiven"},
+{key="one",name="one tag",help="one touch and it is over"},
+{key="auto",name="auto",help="one tag up to 8 Hunters, two from 9"},
+{key="three",name="three tags",help="a long chase"},
+}},
+{key="replay",name="Replay at the end",
+help="the seconds before the round was decided, again",
+choices={
+{key="short",name="the last three seconds",
+help="played inside the ending - no extra wait"},
+{key="long",name="the last six seconds",
+help="the ending waits three seconds more"},
+{key="off",name="no replay",
+help="the winner's line over the world, as before"},
+}},
+},
 }
-
-mode.presets = {
-    { key = "classic", name = "Classic", help = "15 stars, one tag", sets = {} },
-    { key = "quick", name = "Quick hunt", help = "8 stars, one tag", sets = { goal = "eight" } },
-    { key = "long", name = "Long chase", help = "30 stars, two tags",
-      sets = { goal = "thirty", tags = "two" } },
-    { key = "bowser", name = "Bowser race", help = "the Grand Star, two tags",
-      sets = { hunt = "bowser", tags = "two" } },
+mode.presets={
+{key="classic",name="Classic",help="15 stars, two tags",sets={}},
+{key="quick",name="Quick hunt",help="8 stars, two tags",sets={goal="eight"}},
+{key="long",name="Long chase",help="30 stars, two tags",
+sets={goal="thirty",tags="two"}},
+{key="bowser",name="Bowser race",help="the Grand Star, two tags",
+sets={hunt="bowser",tags="two"}},
 }
-
-mode.backstop, mode.head_for = backstop, head_for
-mode.pulse_on, mode.pulse_in = pulse_on, pulse_in
-mode.draw_needle = draw_needle
-mode.PULSE_EVERY, mode.PULSE_SHOWN, mode.TAG_GRACE_FRAMES = PULSE_EVERY, PULSE_SHOWN, TAG_GRACE_FRAMES
-mode.ROLE_RUNNER, mode.ROLE_HUNTER = ROLE_RUNNER, ROLE_HUNTER
-
+mode.backstop,mode.head_for=aO,a6
+mode.pulse_on,mode.pulse_in=aP,bI
+mode.draw_needle=aK
+mode.PULSE_EVERY,mode.PULSE_SHOWN,mode.TAG_GRACE_FRAMES=ab,av,ad
+mode.ROLE_RUNNER,mode.ROLE_HUNTER=N,G
 function mode.head_seconds()
-    return here.head
+return here.head
 end
-
-local function bowser_spot()
-    if not bowser_hunt() or not am_runner() then return nil end
-    local at = goal()
-    if at == nil or not OF.gamemodes.in_place_room(at) then return nil end
-    at.label = "the way to Bowser"
-    local gold = OF.util.gold()
-    at.r, at.g, at.b = gold.r, gold.g, gold.b
-    return at
+local function bd()
+if not T()or not P()then return nil end
+local at=bV()
+if at==nil or not OF.gamemodes.in_place_room(at)then return nil end
+at.label="the way to Bowser"
+local bJ=OF.util.gold()
+at.r,at.g,at.b=bJ.r,bJ.g,bJ.b
+return at
 end
-
-local goalTarget = { id = "bowser", label = "Bowser", tone = "target",
-    priority = 90, compass = "offscreen" }
-local goalList = { goalTarget }
-function mode.targets(viewer)
-    local _ = viewer
-    local at = bowser_spot()
-    if at == nil then return nil end
-    goalTarget.pos = at
-    return goalList
+local aW={id="bowser",label="Bowser",tone="target",
+priority=90,compass="offscreen"}
+local aF={id="runner",label="Runner",tone="runner",
+priority=95,compass="offscreen",occlude=false}
+local R={}
+function mode.runner_target()
+if OF.gamemodes.role(0)~=G or O()>0 then return nil end
+local runner=J()
+if runner==nil or runner==0 then return nil end
+local _,kind=mode.needle_target()
+if kind~="runner"or not mode.needle_shown()then return nil end
+aF.player=runner
+return aF
 end
-
+function mode.targets(bY)
+local _=bY
+for i=#R,1,-1 do R[i]=nil end
+local at=bd()
+if at~=nil then
+aW.pos=at
+R[#R+1]=aW
+end
+local runner=mode.runner_target()
+if runner~=nil then R[#R+1]=runner end
+if#R==0 then return nil end
+return R
+end
 function OF.gm_manhunt_goal()
-    return OF.gamemodes.tokens["mhgoal"]
+return OF.gamemodes.tokens["mhgoal"]
 end
-
 function mode.terms()
-    local tags = TAG_STOPS[OF.gamemodes.option_showing(mode.key, "tags") or "one"] or 1
-    local hunt = OF.gamemodes.option_showing(mode.key, "hunt") or "stars"
-    local tagged = tags == 1 and OF.lang.t("one tag catches")
-        or OF.lang.fill("@ tags catch", tostring(tags))
-    if hunt == "bowser" then
-        return OF.lang.fill("the Grand Star for the Runner, @", tagged)
-    end
-    local stars = GOAL_STOPS[OF.gamemodes.option_showing(mode.key, "goal") or "fifteen"] or 15
-    return OF.lang.fill("@ stars for the Runner, @", tostring(stars), tagged)
+local tags=aE[OF.gamemodes.option_showing(mode.key,"tags")or"two"]or 2
+local cd=OF.gamemodes.option_showing(mode.key,"hunt")or"stars"
+local bF=tags==1 and OF.lang.t("one tag catches")
+or OF.lang.fill("@ tags catch",tostring(tags))
+if cd=="bowser"then
+return OF.lang.fill("the Grand Star for the Runner, @",bF)
 end
-
-function mode.standing(localIndex)
-    if OF.gamemodes.role(localIndex) == ROLE_RUNNER then
-        if bowser_hunt() then return tostring(stars_of(localIndex)) end
-        return tostring(stars_of(localIndex)) .. "/" .. tostring(star_goal())
-    end
-    return "HUNT"
+local stars=ah[OF.gamemodes.option_showing(mode.key,"goal")or"fifteen"]or 15
+return OF.lang.fill("@ stars for the Runner, @",tostring(stars),bF)
 end
-
+function mode.standing(az)
+if OF.gamemodes.role(az)==N then
+if T()then return tostring(ae(az))end
+return tostring(ae(az)).."/"..tostring(aq())
+end
+return"HUNT"
+end
 function mode.sideTitle(role)
-    if role == ROLE_RUNNER then return "Runner" end
-    if role == ROLE_HUNTER then return "Hunters" end
-    return nil
+if role==N then return"Runner"end
+if role==G then return"Hunters"end
+return nil
 end
-
-function mode.setup(players, options)
-    local it = OF.gamemodes.deal_it(players, 1, false)
-    for _, entry in ipairs(players) do
-        OF.gamemodes.set_role(entry.localIndex,
-            it[entry.localIndex] and ROLE_RUNNER or ROLE_HUNTER)
-        if it[entry.localIndex] and entry.np ~= nil then
-            OF.util.publish(RUNNER_KEY, entry.np.globalIndex)
-        end
-    end
-    local variant = OF.gamemodes.option_now("hunt") or "stars"
-    if options == nil or tonumber(options.limit) == nil then
-        OF.util.publish("ofGmLimit", backstop(variant, star_goal()))
-    end
-    if variant == "bowser" then
-        OF.util.publish(GOAL_LEVEL, GOAL_HERE.level)
-        OF.util.publish(GOAL_AREA, GOAL_HERE.area)
-        OF.util.publish(GOAL_X, GOAL_HERE.x)
-        OF.util.publish(GOAL_Y, GOAL_HERE.y)
-        OF.util.publish(GOAL_Z, GOAL_HERE.z)
-        OF.util.report(OF.rules.lend("stardoors", "manhunt", 1))
-        OF.util.report(OF.rules.lend("stairs", "manhunt", 0))
-    end
+function mode.setup(players,bh)
+local it=OF.gamemodes.deal_it(players,1,false)
+for _,entry in ipairs(players)do
+OF.gamemodes.set_role(entry.localIndex,
+it[entry.localIndex]and N or G)
+if it[entry.localIndex]and entry.np~=nil then
+OF.util.publish(ag,entry.np.globalIndex)
 end
-
-function mode.late_join(localIndex)
-    return ROLE_HUNTER
 end
-
+local variant=OF.gamemodes.option_now("hunt")or"stars"
+if bh==nil or tonumber(bh.limit)==nil then
+OF.gamemodes.set_round_clock(aO(variant,aq()))
+end
+if variant=="bowser"then
+OF.util.publish(ay,ak.level)
+OF.util.publish(aD,ak.area)
+OF.util.publish(a3,ak.x)
+OF.util.publish(a4,ak.y)
+OF.util.publish(a5,ak.z)
+OF.util.report(OF.rules.lend("stardoors","manhunt",1))
+OF.util.report(OF.rules.lend("stairs","manhunt",0))
+end
+end
+function mode.late_join(b5)
+return G
+end
+mode.tags_wanted=function()return U()end
+local function aA()
+local text=gGlobalSyncTable[aM]
+if type(text)~="string"or text==here.headText then return false end
+local bZ,tags=string.match(text,"^(%d+),(%d+)$")
+if bZ==nil then return false end
+here.headText=text
+here.head=tonumber(bZ)
+ai=tonumber(tags)
+return true
+end
+mode.adopt_head=aA
 function mode.on_start()
-    here.head = head_for(#OF.gamemodes.with_role(ROLE_HUNTER))
-    here.tagSafeUntil, here.counted, here.keys = -1, {}, 0
-    here.card, here.tookGrand, here.pulseSeen = nil, false, -1
-    here.seen = {}
-    if am_runner() then
-        OF.util.publish_row(0, TAGS_ROW, 0)
-        OF.util.publish_row(0, "ofScore", 0)
-    end
-
+here.head=a6(#OF.gamemodes.with_role(G))
+ai=#OF.gamemodes.with_role(G)>=aB and 2 or 1
+here.headText=nil
+if OF.util.is_host()then
+OF.util.publish(aM,string.format("%.0f,%.0f",here.head,ai))
 end
-
+aA()
+here.tagSafeUntil,here.counted,here.keys=-1,{},0
+here.card,here.tookGrand,here.pulseSeen=nil,false,-1
+here.seen={}
+here.tagsSeen=nil
+if P()then
+OF.util.publish_row(0,aN,0)
+OF.util.publish_row(0,"ofScore",0)
+end
+end
 function mode.cleanup()
-    if OF.util.asks(OF.rules, "give_back") then
-        OF.rules.give_back("stardoors", "manhunt")
-        OF.rules.give_back("stairs", "manhunt")
-    end
-    OF.util.hud_hide(HUD_DISPLAY_FLAG_STAR_COUNT or 0x0004, "manhunt", false)
-    here.tagSafeUntil, here.counted, here.keys = -1, {}, 0
-    here.card, here.tookGrand, here.pulseSeen = nil, false, -1
-    local row = gPlayerSyncTable[0]
-    if row ~= nil and row[CARD_ROW] ~= nil then OF.util.publish_row(0, CARD_ROW, nil) end
-    if OF.util.is_host() then
-        OF.util.publish(RUNNER_KEY, -1)
-        OF.util.publish(GOAL_LEVEL, nil)
-        OF.util.publish(GOAL_AREA, nil)
-        OF.util.publish(GOAL_X, nil)
-        OF.util.publish(GOAL_Y, nil)
-        OF.util.publish(GOAL_Z, nil)
-        if OF.util.asks(OF.net, "undo_warp") and OF.net.can_undo() then
-            OF.util.report(OF.net.undo_warp(true))
-        end
-    end
+if OF.util.asks(OF.rules,"give_back")then
+OF.rules.give_back("stardoors","manhunt")
+OF.rules.give_back("stairs","manhunt")
 end
-
+OF.util.hud_hide(HUD_DISPLAY_FLAG_STAR_COUNT or 0x0004,"manhunt",false)
+ai=nil
+here.tagSafeUntil,here.counted,here.keys=-1,{},0
+here.card,here.tookGrand,here.pulseSeen=nil,false,-1
+here.tagsSeen=nil
+local row=gPlayerSyncTable[0]
+if row~=nil and row[ax]~=nil then OF.util.publish_row(0,ax,nil)end
+here.headText=nil
+if OF.util.is_host()then
+OF.util.publish(ag,-1)
+OF.util.publish(aM,nil)
+OF.util.publish(ay,nil)
+OF.util.publish(aD,nil)
+OF.util.publish(a3,nil)
+OF.util.publish(a4,nil)
+OF.util.publish(a5,nil)
+if OF.util.asks(OF.net,"undo_warp")and OF.net.can_undo()then
+OF.util.report(OF.net.undo_warp(true))
+end
+end
+end
 function mode.before_mario_update(m)
-    if OF.gamemodes.role(0) ~= ROLE_HUNTER then return end
-    if head_start_left() <= 0 then return end
-    OF.input.hold(m)
+if OF.gamemodes.role(0)~=G then return end
+if O()<=0 then return end
+OF.input.hold(m)
 end
-
 function mode.blind()
-    return OF.gamemodes.role(0) == ROLE_HUNTER and OF.util.can_play(0)
-        and OF.gamemodes.state() == OF.gamemodes.ACTIVE and head_start_left() > 0
+return OF.gamemodes.role(0)==G and OF.util.can_play(0)
+and OF.gamemodes.state()==OF.gamemodes.ACTIVE and O()>0
 end
-
 function mode.wear_metal(m)
-    if m == nil or OF.gamemodes.current() ~= mode or not OF.gamemodes.is_running() then
-        return false
-    end
-    if OF.gamemodes.role(m.playerIndex) ~= ROLE_HUNTER then return false end
-    local body = m.marioBodyState
-    if body == nil or type(body.modelState) ~= "number" then return false end
-    if not OF.util.has_flag(body.modelState, METAL) then
-        body.modelState = body.modelState + METAL
-    end
-    return true
+if m==nil or OF.gamemodes.current()~=mode or not OF.gamemodes.is_running()then
+return false
 end
-hook_event(HOOK_MARIO_UPDATE, mode.wear_metal)
-
+if OF.gamemodes.role(m.playerIndex)~=G then return false end
+local a9=m.marioBodyState
+if a9==nil or type(a9.modelState)~="number"then return false end
+if not OF.util.has_flag(a9.modelState,bM)then
+a9.modelState=a9.modelState+bM
+end
+return true
+end
+OF.gamemodes.hook("manhunt",HOOK_MARIO_UPDATE,mode.wear_metal)
 function mode.tagged_by()
-    if not am_runner() or not OF.util.can_play(0) then return nil end
-    if head_start_left() > 0 or now_frame() < here.tagSafeUntil then return nil end
-    local reach = (OF.hunt ~= nil and OF.hunt.CATCH_RANGE) or 170
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_HUNTER)) do
-        local li = entry.localIndex
-        if li ~= 0 and OF.util.can_play(li) and OF.gamemodes.tag_lands(li, 0, reach) then
-            return entry
-        end
-    end
-    return nil
+if not P()or not OF.util.can_play(0)then return nil end
+if O()>0 or aa()<here.tagSafeUntil then return nil end
+local b6=(OF.hunt~=nil and OF.hunt.CATCH_RANGE)or 170
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+local li=entry.localIndex
+if li~=0 and OF.util.can_play(li)and OF.gamemodes.tag_lands(li,0,b6)then
+return entry
 end
-
-local function claim_tags()
-    if OF.gamemodes.role(0) ~= ROLE_HUNTER or head_start_left() > 0 then return end
-    if not OF.gamemodes.tag_move(0) then return end
-    local runner = runner_local()
-    if runner == nil or runner == 0 then return end
-    local d = OF.gamemodes.distance(runner, 0)
-    local reach = (OF.hunt ~= nil and OF.hunt.CATCH_RANGE) or 170
-    if d ~= nil and d < reach then OF.gamemodes.send_hit_claim(runner) end
 end
-
-local function publish_card(m)
-    local coins = m ~= nil and math.floor(tonumber(m.numCoins) or 0) or 0
-    local text = tostring(here.keys) .. " " .. tostring(coins)
-    if text ~= here.card then
-        here.card = text
-        OF.util.publish_row(0, CARD_ROW, text)
-    end
+return nil
 end
-
+local function bt()
+if OF.gamemodes.role(0)~=G or O()>0 then return end
+if not OF.gamemodes.tag_move(0)then return end
+local runner=J()
+if runner==nil or runner==0 then return end
+local d=OF.gamemodes.distance(runner,0)
+local b7=(OF.hunt~=nil and OF.hunt.CATCH_RANGE)or 170
+if d~=nil and d<b7 then OF.gamemodes.send_hit_claim(runner)end
+end
+local function aG(m)
+local coins=m~=nil and math.floor(tonumber(m.numCoins)or 0)or 0
+local text=tostring(here.keys).." "..tostring(coins)
+if text~=here.card then
+here.card=text
+OF.util.publish_row(0,ax,text)
+end
+end
+local aX=60
+local aY={level=nil,since=0}
+local function bf()
+local cl=gNetworkPlayers[0]
+local level=cl~=nil and cl.currLevelNum or nil
+if level~=aY.level then
+aY.level,aY.since=level,aa()
+end
+end
+function mode.exitLock()
+local role=OF.gamemodes.role(0)
+if role~=N then return nil end
+if(aa()-aY.since)/30<aX then return"runner"end
+return nil
+end
+function mode.exitWait()
+return math.max(0,math.ceil(aX-(aa()-aY.since)/30))
+end
+function mode.hunter_back_to_start()
+local runner=J()
+if runner==nil or OF.gamemodes.role(0)~=G or not OF.util.can_play(0)then return false end
+local tags=am(runner)
+local before=here.tagsSeen
+here.tagsSeen=tags
+if before==nil or tags<=before or tags>=U()then return false end
+local ce,rp=gNetworkPlayers[0],gNetworkPlayers[runner]
+if ce==nil or rp==nil or ce.currLevelNum~=rp.currLevelNum or ce.currAreaIndex~=rp.currAreaIndex then
+return false
+end
+local m=gMarioStates[0]
+local start=m~=nil and m.spawnInfo~=nil and m.spawnInfo.startPos or nil
+if start==nil or not OF.util.asks(OF.net,"snap_to")then return false end
+OF.net.snap_to(start.x,start.y,start.z,nil)
+return true
+end
 function mode.update()
-    OF.gamemodes.count_the_hold(head_start_left())
-    if OF.gamemodes.state() ~= OF.gamemodes.ACTIVE then return end
-    claim_tags()
-    if OF.gamemodes.role(0) == ROLE_HUNTER and head_start_left() <= 0 then
-        local beat = math.floor((OF.gamemodes.since_start() - here.head) / PULSE_EVERY)
-        if pulse_on() and beat ~= here.pulseSeen then
-            here.pulseSeen = beat
-            OF.gamemodes.cue("chime")
-        end
-    end
-    if not am_runner() or not OF.util.can_play(0) then return end
-    local m = gMarioStates[0]
-    publish_card(m)
-    if here.tookGrand and (gPlayerSyncTable[0].ofGmTime or 0) <= 0 then
-        here.tookGrand = false
-        OF.util.publish_row(0, "ofGmTime", math.max(0.001, OF.gamemodes.since_start()))
-    end
-    local hunter = mode.tagged_by()
-    if hunter ~= nil then
-        local tags = tags_of(0) + 1
-        here.tagSafeUntil = now_frame() + TAG_GRACE_FRAMES
-        OF.util.publish_row(0, TAGS_ROW, tags)
-        if m ~= nil then m.invincTimer = TAG_GRACE_FRAMES end
-        if OF.util.asks(OF.lobbytalk, "feed") then
-            OF.lobbytalk.feed(hunter.localIndex, 0)
-        end
-
-        OF.gamemodes.cue("bad")
-    end
+bf()
+aA()
+OF.gamemodes.count_the_hold(O())
+if OF.gamemodes.state()~=OF.gamemodes.ACTIVE then return end
+bt()
+mode.hunter_back_to_start()
+if OF.gamemodes.role(0)==G and O()<=0 then
+local beat=math.floor((OF.gamemodes.since_start()-here.head)/ab)
+if aP()and beat~=here.pulseSeen then
+here.pulseSeen=beat
+OF.gamemodes.cue("chime")
 end
-
-function mode.refuses_pickup(m, interactType)
-    if m == nil or m.playerIndex ~= 0 then return false end
-    if interactType ~= INTERACT_STAR_OR_KEY and interactType ~= INTERACT_COIN then return false end
-    if not OF.gamemodes.is_running() or OF.gamemodes.current() ~= mode then return false end
-    return OF.gamemodes.role(0) ~= ROLE_RUNNER
 end
-
-hook_event(HOOK_ALLOW_INTERACT, function(m, o, interactType)
-    if mode.refuses_pickup(m, interactType) then return false end
-end)
-
-local function has_bhv(o, name)
-    local id = _G[name]
-    return id ~= nil and OF.util.optional("obj_has_behavior_id", 0, o, id) ~= 0
+if not P()or not OF.util.can_play(0)then return end
+local m=gMarioStates[0]
+aG(m)
+if here.tookGrand and(gPlayerSyncTable[0].ofGmTime or 0)<=0 then
+here.tookGrand=false
+OF.util.publish_row(0,"ofGmTime",math.max(0.001,OF.gamemodes.since_start()))
 end
-
+local aQ=here.tagSafeUntil-aa()
+if aQ>0 then
+OF.gamemodes.forget_hit_claims()
+if m~=nil and(tonumber(m.invincTimer)or 0)<aQ then m.invincTimer=aQ end
+end
+local bG=mode.tagged_by()
+if bG~=nil then
+local tags=am(0)+1
+here.tagSafeUntil=aa()+ad
+OF.util.publish_row(0,aN,tags)
+if m~=nil then m.invincTimer=ad end
+OF.gamemodes.forget_hit_claims()
+if OF.util.asks(OF.lobbytalk,"feed")then
+OF.lobbytalk.feed(bG.localIndex,0)
+end
+OF.gamemodes.cue("bad")
+end
+end
+function mode.only_act(level)
+if OF.gamemodes.role(0)~=G then return nil end
+local runner=J()
+local b_=runner~=nil and gNetworkPlayers[runner]or nil
+if b_==nil or not b_.connected then return nil end
+local groups=OF.groups
+if groups.vanilla_of(b_.currLevelNum)~=groups.vanilla_of(level)then return nil end
+local b0=groups.content_act(b_.currActNum,b_.currLevelNum)
+if b0==nil or b0<1 then return nil end
+return b0
+end
+function mode.refuses_pickup(m,aH)
+if m==nil or m.playerIndex~=0 then return false end
+if aH~=INTERACT_STAR_OR_KEY and aH~=INTERACT_COIN then return false end
+if not OF.gamemodes.is_running()or OF.gamemodes.current()~=mode then return false end
+return OF.gamemodes.role(0)~=N
+end
+local function bi(o,name)
+local id=_G[name]
+return id~=nil and OF.util.optional("obj_has_behavior_id",0,o,id)~=0
+end
 function mode.took(o)
-    if o == nil then return nil end
-    if has_bhv(o, "id_bhvGrandStar") then
-        here.tookGrand = true
-        return "grand"
-    end
-    if has_bhv(o, "id_bhvBowserKey") then
-        here.keys = math.min(2, here.keys + 1)
-        publish_card(gMarioStates[0])
-        return "key"
-    end
-    local np = gNetworkPlayers[0]
-    local index = math.floor((tonumber(o.oBehParams) or 0) / 0x1000000) % 0x20
-    local key = tostring(np ~= nil and np.currLevelNum or 0) .. ":" .. tostring(index)
-    if here.counted[key] then return nil end
-    here.counted[key] = true
-    OF.util.publish_row(0, "ofScore", stars_of(0) + 1)
-    return "star"
+if o==nil then return nil end
+if bi(o,"id_bhvGrandStar")then
+here.tookGrand=true
+return"grand"
 end
-
-hook_event(HOOK_ON_INTERACT, function(m, obj, interactType, interacted)
-    if m == nil or m.playerIndex ~= 0 or interacted ~= true then return end
-    if interactType ~= INTERACT_STAR_OR_KEY then return end
-    if not OF.gamemodes.is_running() or OF.gamemodes.current() ~= mode then return end
-    if not am_runner() then return end
-    mode.took(obj)
+if bi(o,"id_bhvBowserKey")then
+here.keys=math.min(2,here.keys+1)
+aG(gMarioStates[0])
+return"key"
+end
+local cm=gNetworkPlayers[0]
+local index=math.floor((tonumber(o.oBehParams)or 0)/0x1000000)%0x20
+local key=tostring(cm~=nil and cm.currLevelNum or 0)..":"..tostring(index)
+if here.counted[key]then return nil end
+here.counted[key]=true
+OF.util.publish_row(0,"ofScore",ae(0)+1)
+return"star"
+end
+OF.gamemodes.hook("manhunt",HOOK_ON_INTERACT,function(m,cn,ba,bu)
+if m==nil or m.playerIndex~=0 or bu~=true then return end
+if ba~=INTERACT_STAR_OR_KEY then return end
+if not OF.gamemodes.is_running()or OF.gamemodes.current()~=mode then return end
+if not P()then return end
+mode.took(cn)
 end)
-
-local function hunters_win(reason)
-    local names = {}
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_HUNTER)) do
-        if entry.np ~= nil and entry.np.name ~= nil then table.insert(names, entry.np.name) end
-    end
-    if #names == 0 then
-        OF.gamemodes.finish(reason)
-        return
-    end
-    OF.gamemodes.finish(reason, { names = names })
+local function aw(reason)
+local names={}
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+if entry.np~=nil and entry.np.name~=nil then table.insert(names,entry.np.name)end
 end
-
+if#names==0 then
+OF.gamemodes.finish(reason)
+return
+end
+OF.gamemodes.finish(reason,{names=names})
+end
 function mode.host_update()
-    local runner = runner_local()
-    if runner == nil or not OF.util.can_play(runner)
-        or OF.gamemodes.role(runner) ~= ROLE_RUNNER then
-        OF.gamemodes.abandon("The Runner is gone.")
-        return
-    end
-    if tags_of(runner) >= tags_wanted() then
-        hunters_win("The Hunters tagged the Runner.")
-        return
-    end
-    local np = gNetworkPlayers[runner]
-    if bowser_hunt() then
-        local said = gPlayerSyncTable[runner].ofGmTime or 0
-        if said > 0 and np ~= nil and np.currLevelNum == LEVEL_BOWSER_3 then
-            OF.gamemodes.finish("@ won - took the Grand Star.", np.name, np.name)
-        end
-        return
-    end
-    if stars_of(runner) >= star_goal() and np ~= nil then
-        OF.gamemodes.finish("@ won - @ stars.", np.name, np.name, tostring(stars_of(runner)))
-    end
+local runner=J()
+if runner~=nil and OF.gamemodes.role(runner)~=N and OF.gamemodes.booked_out(runner)then
+aw("The Hunters won - the Runner stepped out.")
+return
 end
-
-function mode.paint(localIndex)
-    local role = OF.gamemodes.role(localIndex)
-    local key = role == ROLE_RUNNER and "blue" or role == ROLE_HUNTER and "red" or nil
-    if key == nil or not OF.util.asks(OF.teams, "find") then return nil end
-    local team = OF.teams.find(key)
-    if team == nil then return nil end
-    return { key = "manhunt " .. key, r = team.r, g = team.g, b = team.b }
+if runner==nil or not OF.util.can_play(runner)
+or OF.gamemodes.role(runner)~=N then
+if not OF.oneall.role_gone(N)then return end
+OF.gamemodes.abandon("The Runner is gone.")
+return
 end
-
+if am(runner)>=U()then
+aw("The Hunters tagged the Runner.")
+return
+end
+local np=gNetworkPlayers[runner]
+if T()then
+local cf=gPlayerSyncTable[runner].ofGmTime or 0
+if cf>0 and np~=nil and np.currLevelNum==LEVEL_BOWSER_3 then
+OF.gamemodes.finish("@ won - took the Grand Star.",np.name,np.name)
+end
+return
+end
+if ae(runner)>=aq()and np~=nil then
+OF.gamemodes.finish("@ won - @ stars.",np.name,np.name,tostring(ae(runner)))
+end
+end
+function mode.paint(bw)
+local role=OF.gamemodes.role(bw)
+local key=role==N and"blue"or role==G and"red"or nil
+if key==nil or not OF.util.asks(OF.teams,"find")then return nil end
+local bx=OF.teams.find(key)
+if bx==nil then return nil end
+return{key="manhunt "..key,r=bx.r,g=bx.g,b=bx.b}
+end
 function mode.on_timeout()
-    hunters_win("The Hunters won - the Runner ran out of time.")
+aw("The Hunters won - the Runner ran out of time.")
 end
-
+function mode.catcher()
+local runner=J()
+if runner==nil then return nil end
+if am(runner)<U()then return runner end
+local r=gMarioStates[runner]
+local best,bP=nil,math.huge
+for _,entry in ipairs(OF.gamemodes.with_role(G))do
+local h=gMarioStates[entry.localIndex]
+if h~=nil and r~=nil then
+local d=(h.pos.x-r.pos.x)^2+(h.pos.y-r.pos.y)^2+(h.pos.z-r.pos.z)^2
+if d<bP then best,bP=entry.localIndex,d end
+end
+end
+return best or runner
+end
 function mode.replayDecider()
-    return runner_local()
+return mode.catcher()
 end
-
+function mode.winnerShot()
+local D=OF.director
+local who=mode.catcher()
+if D==nil or who==nil or D.body(who)==nil then return nil end
+local cg=gNetworkPlayers[who]
+local caught=who~=J()
+return{frames=D.WINNER_FRAMES,seat=who,pose=D.orbit(who,560,200),
+caption=cg~=nil and(caught and OF.lang.fill("@ caught the Runner",OF.util.name_safe(cg.name))
+or OF.lang.fill("@ got away",OF.util.name_safe(cg.name)))or nil}
+end
 function mode.chip_figure()
-    local runner = runner_local()
-    local stars = runner ~= nil and stars_of(runner) or 0
-    if bowser_hunt() then return tostring(stars) end
-    return tostring(stars) .. " / " .. tostring(star_goal())
+local runner=J()
+local stars=runner~=nil and ae(runner)or 0
+if T()then return tostring(stars)end
+return tostring(stars).." / "..tostring(aq())
 end
-
-mode.CHIP_ROW = { leadGap = 10, keyGap = 4, tagGap = 3 }
-
-local rowItems = {}
+mode.CHIP_ROW={leadGap=10,keyGap=4,tagGap=3}
+local ap={}
 function mode.tracker_icons()
-    for i = #rowItems, 1, -1 do rowItems[i] = nil end
-    local R = mode.CHIP_ROW
-    local runner = runner_local()
-    local keys, coins = card_of(runner)
-    local function add(item) rowItems[#rowItems + 1] = item end
-    add({ icon = "star", text = mode.chip_figure(), gap = R.leadGap })
-    add({ icon = "coin", count = coins })
-    add({ divider = true })
-    for k = 1, 2 do
-        add({ icon = "key", tone = "target", empty = keys < k, gap = R.keyGap })
-    end
-    if bowser_hunt() then
-        local grand = runner ~= nil and (gPlayerSyncTable[runner].ofGmTime or 0) > 0
-        add({ icon = "grand", tone = "target", empty = not grand })
-    end
-    add({ divider = true })
-    local tags = runner ~= nil and tags_of(runner) or 0
-    for t = 1, tags_wanted() do
-        add({ icon = "tag", tone = "hunter", empty = tags < t, gap = R.tagGap })
-    end
-    return rowItems
+for i=#ap,1,-1 do ap[i]=nil end
+local cr=mode.CHIP_ROW
+local runner=J()
+local keys,coins=bg(runner)
+local function add(ch)ap[#ap+1]=ch end
+add({icon="star",text=mode.chip_figure(),gap=cr.leadGap})
+add({icon="coin",count=coins})
+add({divider=true})
+for k=1,2 do
+add({icon="key",tone="target",empty=keys<k,gap=cr.keyGap})
 end
-
-mode.ROW_OPTS = { digits = "heading" }
-
+if T()then
+local b8=runner~=nil and(gPlayerSyncTable[runner].ofGmTime or 0)>0
+add({icon="grand",tone="target",empty=not b8})
+end
+add({divider=true})
+local tags=runner~=nil and am(runner)or 0
+for t=1,U()do
+add({icon="tag",tone="hunter",empty=tags<t,gap=cr.tagGap})
+end
+return ap
+end
+mode.ROW_OPTS={digits="heading"}
 function mode.runner_board_wanted()
-    if OF.gamemodes.role(0) ~= ROLE_HUNTER or head_start_left() > 0 then return false end
-    local runner = runner_local()
-    local np, me = runner ~= nil and gNetworkPlayers[runner] or nil, gNetworkPlayers[0]
-    if np == nil or me == nil or np.currLevelNum == nil then return false end
-
-    return np.currLevelNum ~= me.currLevelNum
+if OF.gamemodes.role(0)~=G or O()>0 then return false end
+local runner=J()
+local ci,me=runner~=nil and gNetworkPlayers[runner]or nil,gNetworkPlayers[0]
+if ci==nil or me==nil or ci.currLevelNum==nil then return false end
+return ci.currLevelNum~=me.currLevelNum
 end
-local runnerEntry = { { localIndex = 0 } }
+local aL={{localIndex=0}}
 function mode.draw_runner_board()
-    if not mode.runner_board_wanted() then return false end
-    if not OF.util.asks(OF.hunt, "hiding_board")
-        or type(OF.gm_hideseek_places_of) ~= "function" then return false end
-    runnerEntry[1].localIndex = runner_local()
-    local below = nil
-    if OF.util.asks(OF.gamemodes, "side_board") then
-        OF.gamemodes.side_board()
-        if OF.util.asks(OF.gamemodes, "side_bottom") then below = OF.gamemodes.side_bottom() end
-    end
-    return OF.hunt.hiding_board(below, OF.gm_hideseek_places_of(runnerEntry), "The Runner is in")
+if not mode.runner_board_wanted()then return false end
+if not OF.util.asks(OF.hunt,"hiding_board")
+or type(OF.gm_hideseek_places_of)~="function"then return false end
+aL[1].localIndex=J()
+local bQ=nil
+if OF.util.asks(OF.gamemodes,"side_board")then
+OF.gamemodes.side_board()
+if OF.util.asks(OF.gamemodes,"side_bottom")then bQ=OF.gamemodes.side_bottom()end
 end
-local function runner_level_name()
-    local runner = runner_local()
-    local np = runner ~= nil and gNetworkPlayers[runner] or nil
-    if np == nil then return nil, nil end
-    local name = OF.util.asks(OF.util, "concealed_level_name")
-        and OF.util.concealed_level_name(np.currLevelNum, np.currAreaIndex)
-        or OF.lang.t("somewhere")
-    return name, tostring(np.currLevelNum) .. ":" .. tostring(np.currAreaIndex)
+return OF.hunt.hiding_board(bQ,OF.gm_hideseek_places_of(aL),"The Runner is in")
 end
-
+local function aJ()
+local runner=J()
+local b1=runner~=nil and gNetworkPlayers[runner]or nil
+if b1==nil then return nil,nil end
+local name=OF.util.asks(OF.util,"concealed_level_name")
+and OF.util.concealed_level_name(b1.currLevelNum,b1.currAreaIndex)
+or OF.lang.t("somewhere")
+return name,tostring(b1.currLevelNum)..":"..tostring(b1.currAreaIndex)
+end
 function mode.watch(now)
-    local seen = here.seen or {}
-    here.seen = seen
-    local runner = runner_local()
-    if runner == nil then return end
-    local stars, tags = stars_of(runner), tags_of(runner)
-    local keys = card_of(runner)
-    local runnerSide = am_runner() and "us" or "them"
-    local hunterSide = am_runner() and "them" or "us"
-    local banner = OF.util.asks(OF.hud, "banner") and OF.hud.banner or function() end
-    if seen.stars ~= nil and stars > seen.stars then
-        banner("objective", OF.lang.t("STAR"), mode.chip_figure(), { side = runnerSide })
-    end
-    if seen.keys ~= nil and keys > seen.keys then
-        banner("objective", OF.lang.t("KEY"), OF.lang.fill("@/2", tostring(keys)), { side = runnerSide })
-    end
-    if seen.tags ~= nil and tags > seen.tags then
-        local left = math.max(0, tags_wanted() - tags)
-        banner("point", OF.lang.t("TAGGED"),
-            left > 0 and OF.lang.plural(left, "1 more to catch", "@ more to catch") or nil,
-            { side = hunterSide })
-    end
-    local held = head_start_left()
-    if seen.held ~= nil and seen.held > 0 and held <= 0 then
-        banner("objective", OF.lang.t("HUNTERS OUT"), nil)
-        seen.levelAt = now
-    end
-    local _, room = runner_level_name()
-    if seen.room ~= nil and room ~= seen.room then seen.levelAt = now end
-    seen.stars, seen.tags, seen.keys, seen.held, seen.room = stars, tags, keys, held, room
+local X=here.seen or{}
+here.seen=X
+local runner=J()
+if runner==nil then return end
+local stars,tags=ae(runner),am(runner)
+local keys=bg(runner)
+local aZ=P()and"us"or"them"
+local bz=P()and"them"or"us"
+local a_=OF.util.asks(OF.hud,"banner")and OF.hud.banner or function()end
+if X.stars~=nil and stars>X.stars then
+a_("objective",OF.lang.t("STAR"),mode.chip_figure(),{side=aZ})
 end
-
+if X.keys~=nil and keys>X.keys then
+a_("objective",OF.lang.t("KEY"),OF.lang.fill("@/2",tostring(keys)),{side=aZ})
+end
+if X.tags~=nil and tags>X.tags then
+local left=math.max(0,U()-tags)
+a_("point",OF.lang.t("TAGGED"),
+left>0 and OF.lang.plural(left,"1 more to catch","@ more to catch")or nil,
+{side=bz})
+end
+local b2=O()
+if X.held~=nil and X.held>0 and b2<=0 then
+a_("objective",OF.lang.t("HUNTERS OUT"),nil)
+X.levelAt=now
+end
+local _,room=aJ()
+if X.room~=nil and room~=X.room then X.levelAt=now end
+X.stars,X.tags,X.keys,X.held,X.room=stars,tags,keys,b2,room
+end
 function mode.hud()
-    OF.util.hud_hide(HUD_DISPLAY_FLAG_STAR_COUNT or 0x0004, "manhunt", true)
-    local now = OF.util.asks(OF.hud, "now") and OF.hud.now() or now_frame()
-    local held = head_start_left()
-    if mode.blind() then
-        if OF.util.asks(OF.hunt, "draw_curtain") then OF.hunt.draw_curtain() end
-
-        if OF.util.asks(OF.hunt, "blind_number") then OF.hunt.blind_number(held) end
-    end
-    mode.watch(now)
-    local state = OF.util.asks(OF.hud, "state_line") and OF.hud.state_line or nil
-    if state == nil then return end
-
-    state("tracker", nil, { prio = 50, icons = mode.tracker_icons(), iconOpts = mode.ROW_OPTS })
-    if held > 0 and am_runner() then
-        state("run", OF.lang.t("Run!"), { prio = 70, figure = held, urgent = true, tone = "runner" })
-    elseif held <= 0 and OF.gamemodes.role(0) == ROLE_HUNTER then
-        mode.draw_runner_board()
-
-        local at, kind, areaName = mode.needle_target()
-        if at ~= nil then
-            local ticks = bearing_to(at)
-            if ticks ~= nil and mode.needle_shown() then
-                draw_needle(djui_hud_get_screen_width() * 0.5, djui_hud_get_screen_height() * 0.80,
-                    djui_hud_get_screen_height() * 0.07, ticks, 255, 90, 90, 235,
-                    climb_sign(at))
-            end
-        elseif areaName ~= nil then
-            state("runnerarea", OF.lang.fill("Runner: in @", areaName), { prio = 45, tone = "runner" })
-        end
-    end
+OF.util.hud_hide(HUD_DISPLAY_FLAG_STAR_COUNT or 0x0004,"manhunt",true)
+local now=OF.util.asks(OF.hud,"now")and OF.hud.now()or aa()
+local bA=O()
+if mode.blind()then
+if OF.util.asks(OF.hunt,"draw_curtain")then OF.hunt.draw_curtain()end
+if OF.util.asks(OF.hunt,"blind_number")then OF.hunt.blind_number(bA,"Eyes shut - the Runner gets a head start")end
 end
-
-local wayCache = { key = nil, at = nil, frame = -100 }
-local function way_toward(level, area)
-    local me = gNetworkPlayers[0]
-    local m = gMarioStates[0]
-    if me == nil or m == nil or m.pos == nil then return nil end
-    local now = OF.util.optional("get_global_timer", 0) or 0
-    local key = tostring(level) .. ":" .. tostring(me.currAreaIndex) .. ">" .. tostring(area)
-    if wayCache.key == key and now - wayCache.frame < 30 then return wayCache.at end
-    local probe = OF.util.binding("area_get_warp_node")
-    local best, bestD = nil, nil
-    if probe ~= nil then
-        for id = 0, 0xFF do
-            local w = probe(id)
-            local node = w ~= nil and w.node or nil
-            local o = w ~= nil and w.object or nil
-            if node ~= nil and o ~= nil and (node.destLevel or 0) % 0x80 == level
-                and node.destArea == area and o.oPosX ~= nil then
-                local dx, dz = o.oPosX - m.pos.x, o.oPosZ - m.pos.z
-                local d = dx * dx + dz * dz
-                if bestD == nil or d < bestD then
-                    best, bestD = { x = o.oPosX, y = o.oPosY, z = o.oPosZ }, d
-                end
-            end
-        end
-    end
-    wayCache.key, wayCache.at, wayCache.frame = key, best, now
-    return best
+mode.watch(now)
+local a2=OF.util.asks(OF.hud,"state_line")and OF.hud.state_line or nil
+if a2==nil then return end
+a2("tracker",nil,{prio=50,icons=mode.tracker_icons(),iconOpts=mode.ROW_OPTS})
+if bA>0 and P()then
+a2("run",OF.lang.t("Run!"),{prio=70,figure=bA,urgent=true,tone="runner"})
+elseif bA<=0 and OF.gamemodes.role(0)==G then
+mode.draw_runner_board()
+local at,kind,bb=mode.needle_target()
+if at~=nil then
+local bR=bp(at)
+if bR~=nil and kind~="runner"and mode.needle_shown()then
+aK(djui_hud_get_screen_width()*0.5,djui_hud_get_screen_height()*0.80,
+djui_hud_get_screen_height()*0.07,bR,255,90,90,235,
+bo(at))
 end
-mode.way_toward = way_toward
-
-local arrival = { key = nil, at = nil }
-function mode.needle_shown(since)
-    since = since or OF.gamemodes.since_start()
-    local runner = runner_local()
-    local np, me = runner ~= nil and gNetworkPlayers[runner] or nil, gNetworkPlayers[0]
-    local key = nil
-    if np ~= nil and me ~= nil and np.currLevelNum == me.currLevelNum then
-        key = tostring(me.currLevelNum) .. ":" .. tostring(me.currAreaIndex) .. ">"
-            .. tostring(np.currAreaIndex)
-    end
-    if key ~= arrival.key then
-        arrival.key = key
-        arrival.at = key ~= nil and since or nil
-    end
-    if arrival.at ~= nil and since - arrival.at >= 0 and since - arrival.at < PULSE_SHOWN then
-        return true
-    end
-    return pulse_on(since)
+elseif bb~=nil then
+a2("runnerarea",OF.lang.fill("Runner: in @",bb),{prio=45,tone="runner"})
 end
-
+end
+end
+local aj={key=nil,at=nil,frame=-100}
+local function a0(level,area)
+local me=gNetworkPlayers[0]
+local m=gMarioStates[0]
+if me==nil or m==nil or m.pos==nil then return nil end
+local now=OF.util.optional("get_global_timer",0)or 0
+local key=tostring(level)..":"..tostring(me.currAreaIndex)..">"..tostring(area)
+if aj.key==key and now-aj.frame<30 then return aj.at end
+local bS=OF.util.binding("area_get_warp_node")
+local best,bB=nil,nil
+if bS~=nil then
+for id=0,0xFF do
+local w=bS(id)
+local bK=w~=nil and w.node or nil
+local o=w~=nil and w.object or nil
+if bK~=nil and o~=nil and(bK.destLevel or 0)%0x80==level
+and bK.destArea==area and o.oPosX~=nil then
+local dx,dz=o.oPosX-m.pos.x,o.oPosZ-m.pos.z
+local d=dx*dx+dz*dz
+if bB==nil or d<bB then
+best,bB={x=o.oPosX,y=o.oPosY,z=o.oPosZ},d
+end
+end
+end
+end
+aj.key,aj.at,aj.frame=key,best,now
+return best
+end
+mode.way_toward=a0
+local ao={key=nil,at=nil}
+function mode.needle_shown(aI)
+aI=aI or OF.gamemodes.since_start()
+local runner=J()
+local cj,me=runner~=nil and gNetworkPlayers[runner]or nil,gNetworkPlayers[0]
+local key=nil
+if cj~=nil and me~=nil and cj.currLevelNum==me.currLevelNum then
+key=tostring(me.currLevelNum)..":"..tostring(me.currAreaIndex)..">"
+..tostring(cj.currAreaIndex)
+end
+if key~=ao.key then
+ao.key=key
+ao.at=key~=nil and aI or nil
+end
+if ao.at~=nil and aI-ao.at>=0 and aI-ao.at<av then
+return true
+end
+return aP(aI)
+end
 function mode.needle_target()
-    local runner = runner_local()
-    local np, me = runner ~= nil and gNetworkPlayers[runner] or nil, gNetworkPlayers[0]
-    local rm = runner ~= nil and gMarioStates[runner] or nil
-    if np == nil or me == nil or rm == nil or rm.pos == nil then return nil end
-    if np.currLevelNum ~= me.currLevelNum then return nil end
-    if np.currAreaIndex == me.currAreaIndex then
-        if OF.gamemodes.distance(0, runner) ~= nil then return rm.pos, "runner" end
-        return nil
-    end
-    local way = way_toward(np.currLevelNum, np.currAreaIndex)
-    if way ~= nil then return way, "way" end
-    local name = OF.util.asks(OF.util, "concealed_level_name")
-        and OF.util.concealed_level_name(np.currLevelNum, np.currAreaIndex) or nil
-    return nil, nil, name
+local runner=J()
+local bL,me=runner~=nil and gNetworkPlayers[runner]or nil,gNetworkPlayers[0]
+local rm=runner~=nil and gMarioStates[runner]or nil
+if bL==nil or me==nil or rm==nil or rm.pos==nil then return nil end
+if bL.currLevelNum~=me.currLevelNum then return nil end
+if bL.currAreaIndex==me.currAreaIndex then
+if OF.gamemodes.distance(0,runner)~=nil then return rm.pos,"runner"end
+return nil
 end
-
+local way=a0(bL.currLevelNum,bL.currAreaIndex)
+if way~=nil then return way,"way"end
+local name=OF.util.asks(OF.util,"concealed_level_name")
+and OF.util.concealed_level_name(bL.currLevelNum,bL.currAreaIndex)or nil
+return nil,nil,name
+end
 function mode.scenery()
-    if bowser_hunt() and am_runner() then
-        OF.gamemodes.mark_place("mhgoal", E_MODEL_STAR, goal(), 0x0400)
-    else
-        OF.gamemodes.hide_token("mhgoal")
-    end
+if T()and P()then
+OF.gamemodes.mark_place("mhgoal",E_MODEL_STAR,bV(),0x0400)
+else
+OF.gamemodes.hide_token("mhgoal")
 end
-
-mode.roundKeys = { "ofMhRunner" }
+end
+mode.roundKeys={"ofM_MhRunner"}
+function mode.pauseControls()
+local bU=OF.gamemodes.role(0)==G
+return OF.pause.walking(bU and{attack=OF.lang.t("Punch the Runner to tag them")}or nil)
+end
+function mode.glows(bC)
+if OF.gamemodes.role(bC)==N then return"runner"end
+return nil
+end
+mode.fairAfk={role=N,back=G,
+swapped=function(_,b9)
+local co=gNetworkPlayers[b9]
+if co~=nil and OF.util.is_host()then OF.util.publish(ag,co.globalIndex)end
+end}
+function mode.redealt(bD)
+local cp=gNetworkPlayers[bD]
+if cp~=nil and OF.util.is_host()then OF.util.publish(ag,cp.globalIndex)end
+end
+mode.end_stat=OF.gamemodes.board_stat
 OF.gamemodes.register(mode)

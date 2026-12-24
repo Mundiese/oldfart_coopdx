@@ -1,365 +1,230 @@
-OF = OF or {}
-OF.possess = OF.possess or {}
-
-local possess = OF.possess
-
-local ROW_KEY = "ofPossess"
-possess.ROW_KEY = ROW_KEY
-
-local CARRIER = id_bhvStaticObject
-
-local INVISIBLE = GRAPH_RENDER_INVISIBLE or 16
-local ACTIVE = GRAPH_RENDER_ACTIVE or 1
-
-local BILLBOARD = GRAPH_RENDER_BILLBOARD or 4
-local CYLBOARD = GRAPH_RENDER_CYLBOARD or 64
-
-function possess.catalogue()
-    local costumes = OF.costumes
-    if costumes == nil then return nil end
-    if type(costumes.BY_KEY) ~= "table" then return nil end
-    return costumes
+OF=OF or{}
+OF.possess=OF.possess or{}
+local G=OF.possess
+local U="ofPossess"G.ROW_KEY=U
+local aG=id_bhvStaticObject
+local aQ=GRAPH_RENDER_INVISIBLE or 16
+local aq=GRAPH_RENDER_ACTIVE or 1
+local ap=GRAPH_RENDER_BILLBOARD or 4
+local av=GRAPH_RENDER_CYLBOARD or 64
+function G.catalogue()
+local ak=OF.costumes
+if ak==nil then return nil end
+if type(ak.BY_KEY)~="table"then return nil end
+return ak
 end
-
-function possess.available()
-    if CARRIER == nil then return false end
-    if spawn_non_sync_object == nil then return false end
-    return possess.catalogue() ~= nil
+function G.available()if aG==nil then return false end
+if spawn_non_sync_object==nil then return false end
+return G.catalogue()~=nil
 end
-
-local roundLayer = nil
-
-local roundSize = nil
-
-local roundLook = nil
-
-function possess.set_round_layer(fn, sizeFn, look)
-    roundLayer = fn
-    roundSize = fn ~= nil and sizeFn or nil
-    roundLook = fn ~= nil and look or nil
+local ab=nil
+local ah=nil
+local X=nil
+function G.set_round_layer(fn,aT,aY)ab=fn
+ah=fn~=nil and aT or nil
+X=fn~=nil and aY or nil
 end
-
-local function look_says(name, a, b)
-    if roundLook == nil or type(roundLook[name]) ~= "function" then return nil end
-    local ok, value = pcall(roundLook[name], a, b)
-    if not ok then return nil end
-    return value
+local function O(name,a,b)if X==nil or type(X[name])~="function"then return nil end
+local ok,value=pcall(X[name],a,b)if not ok then return nil end
+return value
 end
-
-local function model_of(key)
-    local costumes = possess.catalogue()
-    local entry = costumes ~= nil and costumes.BY_KEY[key] or nil
-    if entry ~= nil then return entry.model end
-    local model = look_says("model", key)
-    if type(model) == "number" then return model end
-    return nil
+local function aS(key)
+local aw=G.catalogue()
+local entry=aw~=nil and aw.BY_KEY[key]or nil
+if entry~=nil then return entry.model end
+local model=O("model",key)if type(model)=="number"then return model end
+return nil
 end
-
-local function round_prop(localIndex)
-    if roundLayer == nil then return nil end
-    local ok, key = pcall(roundLayer, localIndex)
-    if not ok or type(key) ~= "string" or key == "" then return nil end
-    local costumes = possess.catalogue()
-    if costumes == nil then return nil end
-    if costumes.BY_KEY[key] == nil and type(look_says("model", key)) ~= "number" then
-        return nil
-    end
-    return key
+local function T(aH)if ab==nil then return nil end
+local ok,key=pcall(ab,aH)if not ok or type(key)~="string"or key==""then return nil end
+local ax=G.catalogue()if ax==nil then return nil end
+if ax.BY_KEY[key]==nil and type(O("model",key))~="number"then
+return nil
 end
-
-local function size_factor(localIndex, key)
-    if roundSize == nil or key == nil then return 1 end
-    if round_prop(localIndex) ~= key then return 1 end
-    local ok, factor = pcall(roundSize, key)
-    if not ok or type(factor) ~= "number" or factor <= 0 then return 1 end
-    return factor
+return key
 end
-
-function possess.round_prop(localIndex)
-    return round_prop(localIndex)
+local function aD(aI,key)if ah==nil or key==nil then return 1 end
+if T(aI)~=key then return 1 end
+local ok,ay=pcall(ah,key)if not ok or type(ay)~="number"or ay<=0 then return 1 end
+return ay
 end
-
-function possess.as(localIndex)
-    local round = round_prop(localIndex)
-    if round ~= nil then return round end
-    local s = gPlayerSyncTable[localIndex]
-    if s == nil then return nil end
-    local key = s[ROW_KEY]
-    if key == nil or key == "" then return nil end
-    local costumes = possess.catalogue()
-    if costumes == nil or costumes.BY_KEY[key] == nil then return nil end
-    return key
+function G.round_prop(aJ)return T(aJ)end
+function G.as(am)
+local round=T(am)if round~=nil then return round end
+local s=gPlayerSyncTable[am]if s==nil then return nil end
+local key=s[U]if key==nil or key==""then return nil end
+local az=G.catalogue()if az==nil or az.BY_KEY[key]==nil then return nil end
+return key
 end
-
-function possess.round_hides(localIndex)
-    if not OF.util.asks(OF.lockdown, "menu_stands_down") then return false end
-    return OF.lockdown.menu_stands_down(localIndex)
+function G.round_hides(aK)return not OF.groups.affects(aK)end
+local function aE(aL)if not OF.util.asks(OF.spectate,"is_spectating")then return false end
+return OF.spectate.is_spectating(aL)==true
 end
-
-local function is_watching(localIndex)
-    if not OF.util.asks(OF.spectate, "is_spectating") then return false end
-    return OF.spectate.is_spectating(localIndex) == true
+function G.shown(N)if G.as(N)==nil then return false end
+if not G.available()then return false end
+if T(N)==nil and G.round_hides(N)then
+return false
 end
-
-function possess.shown(localIndex)
-    if possess.as(localIndex) == nil then return false end
-    if not possess.available() then return false end
-
-    if round_prop(localIndex) == nil and possess.round_hides(localIndex) then
-        return false
-    end
-
-    if is_watching(localIndex) then return false end
-
-    local np = gNetworkPlayers[localIndex]
-    if np == nil or not np.connected then return false end
-    local m = gMarioStates[localIndex]
-    if m == nil or m.marioObj == nil then return false end
-    if is_player_active(m) == 0 then return false end
-
-    local me = gNetworkPlayers[0]
-    if me ~= nil and np.currAreaIndex ~= me.currAreaIndex then return false end
-    if me ~= nil and np.currLevelNum ~= me.currLevelNum then return false end
-    return true
+if aE(N)then return false end
+local np=gNetworkPlayers[N]if np==nil or not np.connected then return false end
+local m=gMarioStates[N]if m==nil or m.marioObj==nil then return false end
+if is_player_active(m)==0 then return false end
+local me=gNetworkPlayers[0]if me~=nil and np.currAreaIndex~=me.currAreaIndex then return false end
+if me~=nil and np.currLevelNum~=me.currLevelNum then return false end
+return true
 end
-
-local prop = {}
-local propKey = {}
-
-possess.props = prop
-
-local function drop(localIndex)
-    local o = prop[localIndex]
-    prop[localIndex] = nil
-    propKey[localIndex] = nil
-    if o == nil then return false end
-    if o.activeFlags ~= 0 then obj_mark_for_deletion(o) end
-    return true
+local ai={}
+local P={}G.props=ai
+local function aM(ad)
+local o=ai[ad]ai[ad]=nil
+P[ad]=nil
+if o==nil then return false end
+if OF.util.owns(o)then obj_mark_for_deletion(o)end
+return true
 end
-
-function possess.forget_all()
-    for i = 0, MAX_PLAYERS - 1 do
-        prop[i] = nil
-        propKey[i] = nil
-    end
+function G.forget_all()for i=0,MAX_PLAYERS-1 do
+ai[i]=nil
+P[i]=nil
 end
-
-local function prop_init(o)
-    if o == nil then return end
-    o.oInteractType = 0
-    o.oIntangibleTimer = -1
-    o.oCollisionDistance = 0
-
-    o.oAnimState = 0
 end
-
-local function pin(o, m)
-    o.oPosX, o.oPosY, o.oPosZ = m.pos.x, m.pos.y, m.pos.z
-
-    local y = look_says("y", m.playerIndex, m)
-    if type(y) == "number" then o.oPosY = y end
-
-    o.oFaceAngleYaw = m.faceAngle.y
-
-    local mGfx = m.marioObj.header.gfx
-    local oGfx = o.header.gfx
-
-    local factor = size_factor(m.playerIndex, propKey[m.playerIndex])
-    oGfx.scale.x, oGfx.scale.y, oGfx.scale.z =
-        mGfx.scale.x * factor, mGfx.scale.y * factor, mGfx.scale.z * factor
-
-    if (mGfx.node.flags & ACTIVE) ~= 0 then
-        oGfx.node.flags = oGfx.node.flags | ACTIVE
-    else
-        oGfx.node.flags = oGfx.node.flags & ~ACTIVE
-    end
-
-    local costumes = OF.costumes
-    local key = propKey[m.playerIndex]
-    local turns = costumes ~= nil and costumes.BILLBOARDED ~= nil
-        and costumes.BILLBOARDED[key]
-    if not turns and look_says("flat", key) == true then turns = true end
-    if turns then
-        local flat = costumes == nil or costumes.vanilla_turn == nil
-            or costumes.vanilla_turn() == costumes.FACING_FLAT
-        local on = flat and BILLBOARD or CYLBOARD
-        local off = flat and CYLBOARD or BILLBOARD
-        oGfx.node.flags = (oGfx.node.flags & ~off) | on
-    end
-
-    look_says("pose", o, m)
+G.TELEPORT_JUMP=400
+local function aR(o)if o==nil then return end
+o.oInteractType=0
+o.oIntangibleTimer=-1
+o.oCollisionDistance=0
+o.oAnimState=0
 end
-
-function possess.keep_in_step()
-    for i = 0, MAX_PLAYERS - 1 do
-        local want = possess.shown(i)
-        local have = prop[i]
-
-        if have ~= nil and have.activeFlags == 0 then
-            prop[i] = nil
-            propKey[i] = nil
-            have = nil
-        end
-
-        local key = possess.as(i)
-        if have ~= nil and key ~= nil and propKey[i] ~= key then
-            drop(i)
-            have = nil
-        end
-
-        if want and have == nil then
-            local m = gMarioStates[i]
-            local o = OF.slots.spawn_non_sync(CARRIER, model_of(key),
-                m.pos.x, m.pos.y, m.pos.z, prop_init)
-            if o ~= nil then
-                prop[i] = o
-                propKey[i] = key
-                pin(o, m)
-            end
-        elseif not want and have ~= nil then
-            drop(i)
-        end
-    end
+local function aX(o,m)
+local jump=math.abs(o.oPosX-m.pos.x)+math.abs(o.oPosZ-m.pos.z)+math.abs(o.oPosY-m.pos.y)if jump>G.TELEPORT_JUMP then
+OF.util.skip_interpolation(o)G.skipped=(G.skipped or 0)+1
 end
-
-local function hold(m)
-    if m == nil or m.marioObj == nil then return end
-    local o = prop[m.playerIndex]
-    if o == nil or o.activeFlags == 0 then return end
-    if not possess.shown(m.playerIndex) then return end
-
-    pin(o, m)
-
-    local node = m.marioObj.header.gfx.node
-    node.flags = node.flags | INVISIBLE
+o.oPosX,o.oPosY,o.oPosZ=m.pos.x,m.pos.y,m.pos.z
+local y=O("y",m.playerIndex,m)if type(y)=="number"then o.oPosY=y end
+o.oFaceAngleYaw=m.faceAngle.y
+local aN=m.marioObj.header.gfx
+local ae=o.header.gfx
+local aA=aD(m.playerIndex,P[m.playerIndex])ae.scale.x,ae.scale.y,ae.scale.z=aN.scale.x*aA,aN.scale.y*aA,aN.scale.z*aA
+if(aN.node.flags&aq)~=0 then
+ae.node.flags=ae.node.flags|aq
+else
+ae.node.flags=ae.node.flags&~aq
 end
-
-hook_event(HOOK_UPDATE, possess.keep_in_step)
-hook_event(HOOK_MARIO_UPDATE, hold)
-
-hook_event(HOOK_ON_LEVEL_INIT, possess.forget_all)
-hook_event(HOOK_ON_SYNC_VALID, possess.forget_all)
-
-hook_event(HOOK_ON_PLAYER_DISCONNECTED, function(m)
-    if m == nil then return end
-    drop(m.playerIndex)
-    if not OF.util.is_host() then return end
-    local s = gPlayerSyncTable[m.playerIndex]
-    if s ~= nil then s[ROW_KEY] = "" end
+local J=OF.costumes
+local key=P[m.playerIndex]
+local aO=J~=nil and J.BILLBOARDED~=nil
+and J.BILLBOARDED[key]if not aO and O("flat",key)==true then aO=true end
+if aO then
+local follows=(J~=nil and J.CAM_FOLLOWING~=nil
+and J.CAM_FOLLOWING[key]==true)or O("cam",key)==true
+local aU=not follows or J==nil or J.vanilla_turn==nil
+or J.vanilla_turn()==J.FACING_FLAT
+local on=aU and ap or av
+local off=aU and av or ap
+ae.node.flags=(ae.node.flags&~off)|on
+end
+O("pose",o,m)end
+function G.keep_in_step()for i=0,MAX_PLAYERS-1 do
+local want=G.shown(i)
+local have=ai[i]if have~=nil and have.activeFlags==0 then
+ai[i]=nil
+P[i]=nil
+have=nil
+end
+local key=G.as(i)if have~=nil and key~=nil and P[i]~=key then
+aM(i)have=nil
+end
+if want and have==nil then
+local m=gMarioStates[i]
+local o=OF.slots.spawn_non_sync(aG,aS(key),m.pos.x,m.pos.y,m.pos.z,aR)if o~=nil then
+ai[i]=o
+P[i]=key
+aX(o,m)end
+elseif not want and have~=nil then
+aM(i)end
+end
+end
+local function aZ(m)if m==nil or m.marioObj==nil then return end
+local o=ai[m.playerIndex]if o==nil or o.activeFlags==0 then return end
+if not G.shown(m.playerIndex)then return end
+aX(o,m)
+local aV=m.marioObj.header.gfx.node
+aV.flags=aV.flags|aQ
+end
+hook_event(HOOK_UPDATE,G.keep_in_step)hook_event(HOOK_MARIO_UPDATE,aZ)
+function G.drop_all()for i=0,MAX_PLAYERS-1 do aM(i)end
+end
+hook_event(HOOK_ON_LEVEL_INIT,G.forget_all)hook_event(HOOK_ON_SYNC_VALID,G.drop_all)
+OF.areaForgets=OF.areaForgets or{}
+OF.areaForgets["possess props"]=G.forget_all
+hook_event(HOOK_ON_PLAYER_DISCONNECTED,function(m)if m==nil then return end
+aM(m.playerIndex)if not OF.util.is_host()then return end
+OF.util.publish_row(m.playerIndex,U,"")end)G.PACKET_SET="possset"G.PACKET_ASK="possask"
+local function R(key)
+OF.util.publish_row(0,U,key or"")end
+local aB=false
+local function aF()
+local hiding=G.round_hides()if hiding==aB then return false end
+aB=hiding
+if not hiding then return false end
+if G.as(0)==nil then return false end
+OF.notify.show("A round is on, so you are yourself again until it ends","info",6)return true
+end
+hook_event(HOOK_UPDATE,aF)
+function G.set(ag,key)if key~=nil then
+local aC=G.catalogue()if aC==nil then
+return false,"This build has nothing to be."end
+if aC.BY_KEY[key]==nil then
+return false,"There is nothing by that name."end
+end
+if ag==0 then
+if key~=nil and not OF.perms.can("possess_self")then
+return false,"Your rank cannot do that.","possess_self"end
+R(key)return true
+end
+if not OF.perms.can("possess_other")then
+return false,"Your rank cannot do that.","possess_other"end
+local aj=network_global_index_from_local(ag)if aj==nil then return false,"They are not here."end
+if not OF.util.is_host()then
+OF.util.send_to_host({ofp=G.PACKET_ASK,who=aj,off=(key==nil)and 1 or 0,key=key or"off",})return true,"Asked the host."end
+if not OF.util.send_to_player(ag,{ofp=G.PACKET_SET,off=(key==nil)and 1 or 0,key=key or"off",})then
+return false,"They are not here to tell."end
+return true
+end
+function G.release_all()if not OF.util.is_host()then return 0 end
+local n=0
+for i=0,MAX_PLAYERS-1 do
+local a_=gNetworkPlayers[i]
+local row=gPlayerSyncTable[i]if a_~=nil and a_.connected and row~=nil and row[U]~=nil and row[U]~=""then
+if i==0 then
+R(nil)n=n+1
+elseif OF.util.send_to_player(i,{ofp=G.PACKET_SET,off=1,key="off"})then
+n=n+1
+end
+end
+end
+return n
+end
+hook_event(HOOK_ON_PACKET_RECEIVE,function(data)if data==nil or data.ofp~=G.PACKET_SET then return end
+if not OF.util.from_host(data)then return end
+local key=data.key
+if data.off==1 then key=nil end
+local al=G.catalogue()if key~=nil and(al==nil or al.BY_KEY[key]==nil)then return end
+R(key)if key==nil then
+OF.notify.show("You are yourself again","info",5)else
+OF.notify.show("The host made you a @ - the world stops seeing you","info",7,al.BY_KEY[key].name)end
+end)hook_event(HOOK_ON_PACKET_RECEIVE,function(data)if data==nil or data.ofp~=G.PACKET_ASK then return end
+if not OF.util.is_host()then return end
+local ao,aa=OF.util.asked_by(data)if ao==nil then return end
+if OF.util.asks(OF.net,"do_budget")and not OF.net.do_budget(ao)then return end
+if OF.perms.tier(ao)<OF.perms.required("possess_other",ao)then
+OF.notify.send_to(aa,"Your rank cannot do that.","bad",5)return
+end
+local target=OF.util.local_from_global(data.who)
+local may,aW=OF.util.may_touch(ao,target)if not may then
+OF.util.tell_asker(aa,aW)return
+end
+local key=data.key
+if data.off==1 then key=nil end
+local ok,why=G.set(target,key)if not ok then OF.util.tell_asker(aa,why)end
 end)
-
-possess.PACKET_SET = "possset"
-possess.PACKET_ASK = "possask"
-local function become_locally(key)
-    OF.util.publish_row(0, ROW_KEY, key or "")
-end
-
-local roundHid = false
-
-local function watch_round()
-    local hiding = possess.round_hides()
-    if hiding == roundHid then return false end
-    roundHid = hiding
-    if not hiding then return false end
-    if possess.as(0) == nil then return false end
-    OF.notify.show("A round is on, so you are yourself again until it ends",
-        "info", 6)
-    return true
-end
-
-hook_event(HOOK_UPDATE, watch_round)
-
-function possess.set(localIndex, key)
-    if key ~= nil then
-        local costumes = possess.catalogue()
-        if costumes == nil then
-            return false, "This build has nothing to be."
-        end
-        if costumes.BY_KEY[key] == nil then
-            return false, "There is nothing by that name."
-        end
-    end
-
-    if localIndex == 0 then
-
-        if key ~= nil and not OF.perms.can("possess_self") then
-            return false, "Your rank cannot do that.", "possess_self"
-        end
-        become_locally(key)
-        return true
-    end
-
-    if not OF.perms.can("possess_other") then
-        return false, "Your rank cannot do that.", "possess_other"
-    end
-
-    local globalIndex = network_global_index_from_local(localIndex)
-    if globalIndex == nil then return false, "They are not here." end
-
-    if not OF.util.is_host() then
-        OF.util.send_to_host({
-            ofp = possess.PACKET_ASK,
-            who = globalIndex,
-
-            off = (key == nil) and 1 or 0,
-            key = key or "off",
-        })
-        return true, "Asked the host."
-    end
-
-    if not OF.util.send_to_player(localIndex, {
-        ofp = possess.PACKET_SET,
-        off = (key == nil) and 1 or 0,
-        key = key or "off",
-    }) then
-        return false, "They are not here to tell."
-    end
-    return true
-end
-
-hook_event(HOOK_ON_PACKET_RECEIVE, function(data)
-    if data == nil or data.ofp ~= possess.PACKET_SET then return end
-    if not OF.util.from_host(data) then return end
-
-    local key = data.key
-    if data.off == 1 then key = nil end
-    local costumes = possess.catalogue()
-    if key ~= nil and (costumes == nil or costumes.BY_KEY[key] == nil) then return end
-    become_locally(key)
-
-    if key == nil then
-        OF.notify.show("You are yourself again", "info", 5)
-    else
-
-        OF.notify.show("The host made you a @ - the world stops seeing you",
-            "info", 7, costumes.BY_KEY[key].name)
-    end
-end)
-
-hook_event(HOOK_ON_PACKET_RECEIVE, function(data)
-    if data == nil or data.ofp ~= possess.PACKET_ASK then return end
-    if not OF.util.is_host() then return end
-
-    local asker, askerGlobal = OF.util.asked_by(data)
-    if asker == nil then return end
-    if OF.perms.tier(asker) < OF.perms.required("possess_other", asker) then
-        OF.notify.send_to(askerGlobal, "Your rank cannot do that.", "bad", 5)
-        return
-    end
-
-    local target = OF.util.local_from_global(data.who)
-    local may, whyNot = OF.util.may_act_on(asker, target)
-    if not may then
-        OF.util.tell_asker(askerGlobal, whyNot)
-        return
-    end
-
-    local key = data.key
-    if data.off == 1 then key = nil end
-    local ok, why = possess.set(target, key)
-    if not ok then OF.util.tell_asker(askerGlobal, why) end
-end)
-
-function possess.hides_from_world(localIndex)
-    return possess.shown(localIndex)
-end
+function G.hides_from_world(aP)return G.shown(aP)end

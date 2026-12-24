@@ -1,1139 +1,940 @@
-OF = OF or {}
-
-OF.SLOT_NEEDS = OF.SLOT_NEEDS or {}
-table.insert(OF.SLOT_NEEDS, function() return { E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM } end)
-
-local ROLE_UP = "up"
-local ROLE_OUT = "out"
-local AT_KEY = "ofHeatAt"
-local LEVEL_KEY = "ofHeatLevel"
-local AREA_KEY = "ofHeatArea"
-local CALL_KEY = "ofHeatCall"
-local COLOURS = {
-    { key = "white",  name = "WHITE",  r = 240, g = 240, b = 240 },
-    { key = "red",    name = "RED",    r = 235, g = 70,  b = 60 },
-    { key = "yellow", name = "YELLOW", r = 250, g = 225, b = 70 },
-    { key = "blue",   name = "BLUE",   r = 70,  g = 130, b = 245 },
-    { key = "green",  name = "GREEN",  r = 70,  g = 195, b = 95 },
-    { key = "purple", name = "PURPLE", r = 185, g = 95,  b = 235 },
-    { key = "orange", name = "ORANGE", r = 255, g = 150, b = 45 },
+OF=OF or{}
+OF.SLOT_NEEDS=OF.SLOT_NEEDS or{}
+table.insert(OF.SLOT_NEEDS,function()return{E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM}end)
+local aC="up"
+local ak="out"
+local bg="ofM_HeatAt"
+local aF="ofM_HeatLevel"
+local aQ="ofM_HeatArea"
+local a9="ofM_HeatCall"
+local bo={
+{key="white",name="WHITE",r=240,g=240,b=240},
+{key="red",name="RED",r=235,g=70,b=60},
+{key="yellow",name="YELLOW",r=250,g=225,b=70},
+{key="blue",name="BLUE",r=70,g=130,b=245},
+{key="green",name="GREEN",r=70,g=195,b=95},
+{key="purple",name="PURPLE",r=185,g=95,b=235},
+{key="orange",name="ORANGE",r=255,g=150,b=45},
 }
-local PLATFORMS = #COLOURS
-
-local OFFSETS = { { dx = 0, dz = 0 } }
-for step = 0, PLATFORMS - 2 do
-    local angle = (step / (PLATFORMS - 1)) * 2 * math.pi
-    table.insert(OFFSETS, { dx = math.cos(angle), dz = math.sin(angle) })
+local P=#bo
+local bT={{dx=0,dz=0}}
+for step=0,P-2 do
+local ch=(step/(P-1))*2*math.pi
+table.insert(bT,{dx=math.cos(ch),dz=math.sin(ch)})
 end
-
-local GAP = 240
-
-local PLATFORM_SCALE = 1.25
-
-local REACH = 20000
-
-local BASE_LIFT = 900
-
-local HEADROOM = 400
-
-local OUT_DROP = 400
-
-local SINK_DEPTH = 600
-local SINK_FRAMES = 18
-local DOWN_FRAMES = 18
-local RISE_FRAMES = 22
-
-local SETTLE_FRAMES = 15
-
-local lastPhase = nil
-
-local START_SECONDS = 4.0
-local STEP_SECONDS = 0.25
-
-local FRAME_SECONDS = 1 / 30
-
-local PACE_STOPS = {
-    steady = { start = START_SECONDS, step = STEP_SECONDS },
-    gentle = { start = 5.0, step = 0.2 },
-    brisk  = { start = 3.0, step = 0.3 },
+local cv=240
+local al=1.25
+local bC=20000
+local av=900
+local cb=400
+local cc=400
+local bV=600
+local aq=18
+local aK=18
+local aL=22
+local aT=15
+local ag=nil
+local am=nil
+local bz=4.0
+local bE=0.25
+local aU=1/30
+local ax={
+steady={start=bz,step=bE},
+gentle={start=5.0,step=0.2},
+brisk={start=3.0,step=0.3},
 }
-
-local PROBE_LIMIT = math.ceil(600 * PLATFORM_SCALE)
-
-local PROBE_FANS = 16
-local PROBE_STEPS = 8
-
-local OCTAGON_OUT = 1 / math.cos(math.pi / 8)
-
-local S16_PER_RADIAN = 65536 / (2 * math.pi)
-
-local RING_LEAD = 8.0
-
-local PLATE_RIM = 6.0
-
-local function ring_on()
-    return OF.gamemodes.option_is("ring", "turning")
+local a7=math.ceil(600*al)
+local ay=16
+local bN=8
+local a8=1/math.cos(math.pi/8)
+local bp=65536/(2*math.pi)
+local bu=8.0
+local bw=6.0
+local function cs()
+return OF.gamemodes.option_is("ring","turning")
 end
-
-local function spin_on()
-    return OF.gamemodes.option_is("spin", "turning")
+local function bq()
+return OF.gamemodes.option_is("spin","turning")
 end
-
-local function private_on()
-    return OF.gamemodes.option_is("private", "on")
+local function bh()
+return OF.gamemodes.option_is("private","on")
 end
-
-local function turned(perFrame, radius)
-    if radius == nil or radius <= 0 then return 0 end
-    return (OF.gamemodes.since_start() / FRAME_SECONDS) * (perFrame / radius)
+local function b3(cd,bF)
+if bF==nil or bF<=0 then return 0 end
+return(OF.gamemodes.since_start()/aU)*(cd/bF)
 end
-
-local PROBE_PATIENCE = 30
-
-local FOOTPRINT = 3 * PROBE_LIMIT + GAP
-local FOOTPRINT_RINGS = 3
-local FOOTPRINT_FANS = 8
-
-local OUT_STEP_OUT = 1.35
-
-local knownSpan = nil
-local knownEdge = nil
-local knownTop = nil
-
-local knownFlat = nil
-
-local myBoard = nil
-local builtFor = nil
-local seated = false
-
-local stoodOn = nil
-
-local frame = 0
-local heardAt = nil
-local lastSerial = nil
-local out = false
-
-local outCause = nil
-local pulse = 0
-
-local viewWas = nil
-
-local hostNoRoom = false
-local hostNoMesh = false
-local hostProbe = nil
-local hostProbeAt = nil
-local hostProbeFor = 0
-
-hook_event(HOOK_ON_LEVEL_INIT, function()
-    myBoard = nil
-    builtFor = nil
-    hostProbe = nil
+local br=30
+local b4=3*a7+cv
+local aG=3
+local aM=8
+local bG=1.35
+local aH=nil
+local aY=nil
+local ba=nil
+local aZ=nil
+local T=nil
+local aD=nil
+local a_=false
+local ao=nil
+local frame=0
+local ad=nil
+local az=nil
+local out=false
+local bH=nil
+local bD=0
+local a4=nil
+local X=false
+local O=false
+local J=nil
+local G=nil
+local U=0
+OF.gamemodes.hook("hexheat",HOOK_ON_LEVEL_INIT,function()
+T=nil
+aD=nil
+J=nil
 end)
-local hostSerial = 0
-local hostCall = 0
-local hostSeconds = nil
-local hostLeft = 0
-
-local function octagon()
-    local shelf = gGlobalObjectCollisionData
-    if shelf == nil then return nil end
-    return shelf.lll_seg7_collision_octagonal_moving_platform
+local ah=0
+local aE=0
+local R=nil
+local ap=0
+local function a5()
+local shelf=gGlobalObjectCollisionData
+if shelf==nil then return nil end
+return shelf.lll_seg7_collision_octagonal_moving_platform
 end
-
 function OF.gm_hexheat_forget()
-    knownSpan, knownEdge, knownTop, knownFlat = nil, nil, nil, nil
+aH,aY,ba,aZ=nil,nil,nil,nil
 end
-
-local mode = {
-    key = "hexheat",
-    resultsBy = "survival",
-    name = "Octagon Heat",
-    blurb = "a colour is called and the rest of the board drops - be on it",
-
-    how = "Seven coloured platforms hang in the air over the place.\n"
-        .. "A colour is called and a short clock runs down.\n"
-        .. "When it stops, every other platform sinks away.\n"
-        .. "Fall below the board and you are out.\n"
-        .. "The clock shortens every call. Last player up wins.",
-    minPlayers = 2,
-
-    pinsOnPlayers = false,
-
-    maps = OF.gamemodes.TILE_ARENAS,
-
-    saysOut = true,
-
-    room = { sweep = { "cannons" },
-             rules = { interactions = PLAYER_INTERACTIONS_NONE } },
-
-    unsolidInAFight = true,
-
-    defaultLimit = 150,
-    teams = false,
-
-    music = SEQ_EVENT_POWERUP,
-
-    lensRole = ROLE_OUT,
-    aims = {
-        [ROLE_UP] = "Get onto the colour that was called before the clock stops.",
-        [ROLE_OUT] = "You are out - watch the rest.",
-    },
-    options = {
-
-        { key = "pace", name = "Call pace",
-          help = "where the clock starts, and what each call takes off",
-          choices = {
-              { key = "steady", name = "normal",
-                help = "four seconds, a quarter off each call" },
-              { key = "gentle", name = "gentle",
-                help = "five seconds, a fifth off - for a first meeting" },
-              { key = "brisk", name = "brisk",
-                help = "three seconds, three tenths off - for old hands" },
-          } },
-        { key = "view", name = "Camera",
-          help = "how much of the ring you can see at once",
-          choices = {
-              { key = "lobby", name = "your own",
-                help = "whatever camera you already play on, left as it is" },
-              { key = "above", name = "from above",
-                help = "the camera at its steepest, and handed back after" },
-          } },
-
-        { key = "ring", name = "Outer ring",
-          help = "the six outer platforms orbiting the middle one",
-          choices = {
-              { key = "still", name = "still",
-                help = "seven plates that only ever move up and down" },
-              { key = "turning", name = "orbits",
-                help = "a slow orbit - lead your crossing" },
-          } },
-        { key = "spin", name = "Plates",
-          help = "each plate turning about its own middle, and you with it",
-          choices = {
-              { key = "still", name = "still",
-                help = "the plates face the way they were built" },
-              { key = "turning", name = "spinning",
-                help = "each plate turns and carries you" },
-          } },
-
-        { key = "private", name = "Call",
-          help = "everybody told the same colour, or each their own",
-          choices = {
-              { key = "off", name = "shared",
-                help = "one colour for the whole lobby" },
-              { key = "on", name = "private",
-                help = "your own colour - the crowd is no shortcut" },
-          } },
-    },
-
-    presets = {
-        { key = "classic", name = "Classic", help = "the usual round", sets = {} },
-        { key = "top", name = "Top", help = "the outer ring orbits and every plate spins",
-          sets = { ring = "turning", spin = "turning" } },
-        { key = "mind", name = "Mind Game", help = "private calls at a brisk pace",
-          sets = { private = "on", pace = "brisk" } },
-    },
-
-    out_cause = function() return outCause end,
+local mode={
+key="hexheat",
+caps={tiebreak=false},
+hearsAll=function()return OF.gamemodes.option_is("view","above")end,
+resultsBy="survival",
+name="Octagon Heat",
+blurb="a colour is called and the rest of the board drops - be on it",
+how="Seven coloured platforms hang in the air over the place.\n"
+.."A colour is called and a short clock runs down.\n"
+.."When it stops, every other platform sinks away.\n"
+.."Fall below the board and you are out.\n"
+.."The clock shortens every call. Last player up wins.",
+minPlayers=2,
+pinsOnPlayers=false,
+maps=OF.gamemodes.TILE_ARENAS,
+saysOut=true,
+room={sweep={"cannons"},
+rules={interactions=PLAYER_INTERACTIONS_NONE}},
+defaultLimit=150,
+teams=false,
+music=SEQ_EVENT_POWERUP,
+lensRole=ak,
+aims={
+[aC]="Get onto the colour that was called before the clock stops.",
+[ak]="You are out - watch the rest.",
+},
+options={
+{key="pace",name="Call pace",
+help="where the clock starts, and what each call takes off",
+choices={
+{key="steady",name="normal",
+help="four seconds, a quarter off each call"},
+{key="gentle",name="gentle",
+help="five seconds, a fifth off - for a first meeting"},
+{key="brisk",name="brisk",
+help="three seconds, three tenths off - for old hands"},
+}},
+{key="view",name="Camera",
+help="how much of the ring you can see at once",
+choices={
+{key="lobby",name="your own",
+help="whatever camera you already play on, left as it is"},
+{key="above",name="from above",
+help="the camera at its steepest, and handed back after"},
+}},
+{key="ring",name="Outer ring",
+help="the six outer platforms orbiting the middle one",
+choices={
+{key="still",name="still",
+help="seven plates that only ever move up and down"},
+{key="turning",name="orbits",
+help="a slow orbit - lead your crossing"},
+}},
+{key="spin",name="Plates",
+help="each plate turning about its own middle, and you with it",
+choices={
+{key="still",name="still",
+help="the plates face the way they were built"},
+{key="turning",name="spinning",
+help="each plate turns and carries you"},
+}},
+{key="private",name="Call",
+help="everybody told the same colour, or each their own",
+choices={
+{key="off",name="shared",
+help="one colour for the whole lobby"},
+{key="on",name="private",
+help="your own colour - the crowd is no shortcut"},
+}},
+},
+presets={
+{key="classic",name="Classic",help="the usual round",sets={}},
+{key="top",name="Top",help="the outer ring orbits and every plate spins",
+sets={ring="turning",spin="turning"}},
+{key="mind",name="Mind Game",help="private calls at a brisk pace",
+sets={private="on",pace="brisk"}},
+},
+out_cause=function()return bH end,
 }
-
-local function ramp()
-    local said = PACE_STOPS[OF.gamemodes.option_now("pace") or "steady"]
-    if said == nil then return PACE_STOPS.steady end
-    return said
+local function cO()
+local cw=ax[OF.gamemodes.option_now("pace")or"steady"]
+if cw==nil then return ax.steady end
+return cw
 end
-
-local function in_the_round_room(localIndex)
-    local np = gNetworkPlayers[localIndex or 0]
-    if np == nil then return false end
-    if gGlobalSyncTable[LEVEL_KEY] ~= np.currLevelNum then return false end
-    if gGlobalSyncTable[AREA_KEY] ~= np.currAreaIndex then return false end
-    return true
+local function aw(bW)
+local np=gNetworkPlayers[bW or 0]
+if np==nil then return false end
+if gGlobalSyncTable[aF]~=np.currLevelNum then return false end
+if gGlobalSyncTable[aQ]~=np.currAreaIndex then return false end
+return true
 end
-
-local function up_players()
-    local list = {}
-    for _, entry in ipairs(OF.gamemodes.with_role(ROLE_UP)) do
-        if OF.util.can_play(entry.localIndex)
-            and in_the_round_room(entry.localIndex) then
-            table.insert(list, entry)
-        end
-    end
-    return list
+local function aA()
+local list={}
+for _,entry in ipairs(OF.gamemodes.with_role(aC))do
+if OF.util.can_play(entry.localIndex)
+and aw(entry.localIndex)then
+table.insert(list,entry)
 end
-
-OF.gm_hexheat_up_count = function() return #up_players() end
-
-local function am_up()
-    return OF.gamemodes.role(0) == ROLE_UP
 end
-
-local function am_out()
-    return OF.gamemodes.role(0) == ROLE_OUT
+return list
 end
-
-local function published_board()
-    local packed = gGlobalSyncTable[AT_KEY]
-    if type(packed) ~= "string" then return nil end
-    local x, y, z, span, edge, top, flat = string.match(packed,
-        "^(%-?%d+) (%-?%d+) (%-?%d+) (%d+) (%d+) (%-?%d+) (%d+)$")
-    if x == nil then return nil end
-    span, edge, flat = tonumber(span), tonumber(edge), tonumber(flat)
-
-    if span < 40 or edge < span then return nil end
-
-    if flat >= PROBE_FANS then return nil end
-    return { x = tonumber(x), y = tonumber(y), z = tonumber(z),
-             span = span, edge = edge, top = tonumber(top),
-
-             flat = flat * 2 * math.pi / PROBE_FANS,
-             radius = 2 * span + GAP,
-
-             ring = ring_on() and turned(RING_LEAD, 2 * span + GAP) or 0,
-             spin = spin_on() and turned(PLATE_RIM, span * OCTAGON_OUT) or 0,
-             packed = packed }
+OF.gm_hexheat_up_count=function()return#aA()end
+local function ci()
+return OF.gamemodes.role(0)==aC
 end
-
-local function board()
-    if not in_the_round_room(0) then return nil end
-    return published_board()
+local function bi()
+return OF.gamemodes.role(0)==ak
 end
-
-local function board_top(at)
-    return at.y + BASE_LIFT
+local function aI()
+local bI=gGlobalSyncTable[bg]
+if type(bI)~="string"then return nil end
+local x,y,z,a0,edge,top,bX=string.match(bI,
+"^(%-?%d+) (%-?%d+) (%-?%d+) (%d+) (%d+) (%-?%d+) (%d+)$")
+if x==nil then return nil end
+a0,edge,bX=tonumber(a0),tonumber(edge),tonumber(bX)
+if a0<40 or edge<a0 then return nil end
+if bX>=ay then return nil end
+return{x=tonumber(x),y=tonumber(y),z=tonumber(z),
+span=a0,edge=edge,top=tonumber(top),
+flat=bX*2*math.pi/ay,
+radius=2*a0+cv,
+ring=cs()and b3(bu,2*a0+cv)or 0,
+spin=bq()and b3(bw,a0*a8)or 0,
+packed=bI}
 end
-
-local function platform_pos(at, index)
-    local spot = OFFSETS[index]
-    if spot == nil then return nil end
-    local turn = at.ring or 0
-    if turn == 0 or index == 1 then
-        return at.x + spot.dx * at.radius, at.z + spot.dz * at.radius
-    end
-
-    local cos, sin = math.cos(turn), math.sin(turn)
-    return at.x + (spot.dx * cos - spot.dz * sin) * at.radius,
-           at.z + (spot.dx * sin + spot.dz * cos) * at.radius
+local function bY()
+if not aw(0)then return nil end
+return aI()
 end
-
-local function call_now()
-    local packed = gGlobalSyncTable[CALL_KEY]
-    if type(packed) ~= "string" then return nil end
-    local serial, colour, frames = string.match(packed, "^(%d+) (%d+) (%d+)$")
-    if serial == nil then return nil end
-    colour = tonumber(colour)
-    if colour < 1 or colour > PLATFORMS then return nil end
-    return { serial = tonumber(serial), colour = colour,
-             frames = tonumber(frames) }
+local function aJ(at)
+return at.y+av
 end
-
+local function ai(at,index)
+local bb=bT[index]
+if bb==nil then return nil end
+local turn=at.ring or 0
+if turn==0 or index==1 then
+return at.x+bb.dx*at.radius,at.z+bb.dz*at.radius
+end
+local cK,cL=math.cos(turn),math.sin(turn)
+return at.x+(bb.dx*cK-bb.dz*cL)*at.radius,
+at.z+(bb.dx*cL+bb.dz*cK)*at.radius
+end
+local function bd()
+local b5=gGlobalSyncTable[a9]
+if type(b5)~="string"then return nil end
+local serial,a1,frames=string.match(b5,"^(%d+) (%d+) (%d+)$")
+if serial==nil then return nil end
+a1=tonumber(a1)
+if a1<1 or a1>P then return nil end
+return{serial=tonumber(serial),colour=a1,
+frames=tonumber(frames)}
+end
 local function beat(call)
-    if call == nil or heardAt == nil then return "waiting", 0 end
-    local since = frame - heardAt
-    if since < call.frames then return "call", 0 end
-    since = since - call.frames
-    if since < SINK_FRAMES then return "sink", since / SINK_FRAMES end
-    since = since - SINK_FRAMES
-    if since < DOWN_FRAMES then return "down", 1 end
-    since = since - DOWN_FRAMES
-    if since < RISE_FRAMES then return "rise", 1 - since / RISE_FRAMES end
-    return "waiting", 0
+if call==nil or ad==nil then return"waiting",0 end
+local ae=frame-ad
+if ae<call.frames then return"call",0 end
+ae=ae-call.frames
+if ae<aq then return"sink",ae/aq end
+ae=ae-aq
+if ae<aK then return"down",1 end
+ae=ae-aK
+if ae<aL then return"rise",1-ae/aL end
+return"waiting",0
 end
-
-local function platform_y(at, index, call, phase, fallen)
-    local top = board_top(at)
-    if call == nil or index == call.colour then return top end
-    if phase == "call" or phase == "waiting" then return top end
-    return top - SINK_DEPTH * fallen
+local function bj(at,index,call,phase,cx)
+local top=aJ(at)
+if call==nil or index==call.colour then return top end
+if phase=="call"or phase=="waiting"then return top end
+return top-bV*cx
 end
-
-local function over_platform(at, index, x, z)
-    local px, pz = platform_pos(at, index)
-    if px == nil then return false end
-    local dx, dz = x - px, z - pz
-    local out = at.span * OCTAGON_OUT
-    if dx * dx + dz * dz > out * out then return false end
-    for quarter = 0, 3 do
-
-        local angle = at.flat + (at.spin or 0) + quarter * (math.pi / 4)
-        local reach = dx * math.cos(angle) + dz * math.sin(angle)
-        if reach > at.span or reach < -at.span then return false end
-    end
-    return true
+local function aa(at,index,x,z)
+local px,pz=ai(at,index)
+if px==nil then return false end
+local dx,dz=x-px,z-pz
+local out=at.span*a8
+if dx*dx+dz*dz>out*out then return false end
+for ct=0,3 do
+local cj=at.flat+(at.spin or 0)+ct*(math.pi/4)
+local ck=dx*math.cos(cj)+dz*math.sin(cj)
+if ck>at.span or ck<-at.span then return false end
 end
-
-OF.gm_hexheat_over_platform = over_platform
-
-local function roll(seed)
-    return (seed * 1103515245 + 12345) % 2147483648
+return true
 end
-
-local function private_colour(at, globalIndex, serial)
-    local seed = (globalIndex * 104729 + serial * 40503
-        + math.floor(at.x) + math.floor(at.z) * 7919) % 2147483648
-    seed = roll(seed)
-    return (seed % PLATFORMS) + 1
+OF.gm_hexheat_over_platform=aa
+local function cP(seed)
+return(seed*1103515245+12345)%2147483648
 end
-
-local function judge_colour(at, call)
-    if call == nil then return nil end
-    if not private_on() then return call.colour end
-    local np = gNetworkPlayers[0]
-    if np == nil then return nil end
-    return private_colour(at, np.globalIndex, call.serial)
+local function aN(at,bO,serial)
+local seed=(bO*104729+serial*40503
++math.floor(at.x)+math.floor(at.z)*7919)%2147483648
+seed=cP(seed)
+return(seed%P)+1
 end
-
-OF.gm_hexheat_private_colour = private_colour
-
+local function aj(at,call)
+if call==nil then return nil end
+if not bh()then return call.colour end
+local cU=gNetworkPlayers[0]
+if cU==nil then return nil end
+return aN(at,cU.globalIndex,call.serial)
+end
+OF.gm_hexheat_private_colour=aN
 function OF.gm_hexheat_turns()
-    return { ring = RING_LEAD, plate = PLATE_RIM, walk = 32.0 }
+return{ring=bu,plate=bw,walk=32.0}
 end
-
-local function height_wanted()
-    return BASE_LIFT + HEADROOM
+local function bA()
+return av+cb
 end
-
-local function above_step()
-    local entry = OF.util.asks(OF.modifiers, "BY_KEY")
-        and OF.modifiers.BY_KEY["view"] or nil
-    if entry == nil or entry.levels == nil then return nil end
-    local best, steepest = nil, nil
-    for index, step in ipairs(entry.levels) do
-        local stand = step.view
-
-        if type(stand) == "table" and #stand >= 4 then
-            local away = (stand[1] or 0) + (stand[2] or 0)
-            local up = (stand[3] or 0) + (stand[4] or 0)
-            if away > 0 and (steepest == nil or up / away > steepest) then
-                best, steepest = index, up / away
-            end
-        end
-    end
-    return best
+local function bk()
+local entry=OF.util.asks(OF.modifiers,"BY_KEY")
+and OF.modifiers.BY_KEY["view"]or nil
+if entry==nil or entry.levels==nil then return nil end
+local best,bf=nil,nil
+for index,step in ipairs(entry.levels)do
+local stand=step.view
+if type(stand)=="table"and#stand>=4 then
+local away=(stand[1]or 0)+(stand[2]or 0)
+local up=(stand[3]or 0)+(stand[4]or 0)
+if away>0 and(bf==nil or up/away>bf)then
+best,bf=index,up/away
 end
-
-OF.gm_hexheat_view_step = above_step
-
-local function wear_view(step)
-    if not OF.util.is_host() then return false end
-
-    if not OF.util.asks(OF.modifiers, "set_round_level") then return false end
-    return OF.modifiers.set_round_level("view", step) == true
 end
-
-local function take_the_view()
-    if not OF.gamemodes.option_is("view", "above") then return end
-    local step = above_step()
-    if step == nil then return end
-    local was = OF.util.asks(OF.modifiers, "level")
-        and OF.modifiers.level("view") or 0
-
-    if not wear_view(step) then return end
-    viewWas = was
 end
-
-local function give_the_view_back()
-    if viewWas == nil then return end
-    local was = viewWas
-    viewWas = nil
-    wear_view(was)
+return best
 end
-
+OF.gm_hexheat_view_step=bk
+local function bx(step)
+if not OF.util.is_host()then return false end
+if not OF.util.asks(OF.modifiers,"set_round_level")then return false end
+return OF.modifiers.set_round_level("view",step)==true
+end
+local function bB()
+if not OF.gamemodes.option_is("view","above")then return end
+local step=bk()
+if step==nil then return end
+local was=OF.util.asks(OF.modifiers,"level")
+and OF.modifiers.level("view")or 0
+if not bx(step)then return end
+a4=was
+end
+local function a2()
+if a4==nil then return end
+local was=a4
+a4=nil
+bx(was)
+end
 function mode.setup(players)
-    for _, entry in ipairs(players) do
-        OF.gamemodes.set_role(entry.localIndex, ROLE_UP)
-    end
-
-    if OF.util.asks(OF.util, "seed_random") then OF.util.seed_random() end
-
-    take_the_view()
+for _,entry in ipairs(players)do
+OF.gamemodes.set_role(entry.localIndex,aC)
 end
-
-local function highest_floor_under(x, z, footY)
-    local from = footY + BASE_LIFT
-    local highest = footY
-    local found = OF.util.optional("find_floor_height", nil, x, from, z)
-    if type(found) == "number" and found > gLevelValues.floorLowerLimit
-        and found > highest then
-        highest = found
-    end
-    for ring = 1, FOOTPRINT_RINGS do
-        local away = FOOTPRINT * ring / FOOTPRINT_RINGS
-        for fan = 0, FOOTPRINT_FANS - 1 do
-            local angle = (fan / FOOTPRINT_FANS) * 2 * math.pi
-            local px = x + math.cos(angle) * away
-            local pz = z + math.sin(angle) * away
-            local here = OF.util.optional("find_floor_height", nil, px, from, pz)
-            if type(here) == "number" and here > gLevelValues.floorLowerLimit
-                and here > highest then
-                highest = here
-            end
-        end
-    end
-    return highest
+if OF.util.asks(OF.util,"seed_random")then OF.util.seed_random()end
+bB()
 end
-
-local function publish_board(x, footY, z)
-
-    OF.util.publish(AT_KEY, string.format("%.0f %.0f %.0f %.0f %.0f %.0f %.0f",
-        x, footY, z, knownSpan, knownEdge, knownTop, knownFlat))
+local function aX(x,z,cl)
+local from=cl+av
+local aO=cl
+local found=OF.util.optional("find_floor_height",nil,x,from,z)
+if type(found)=="number"and found>gLevelValues.floorLowerLimit
+and found>aO then
+aO=found
 end
-
+for cQ=1,aG do
+local away=b4*cQ/aG
+for cV=0,aM-1 do
+local cm=(cV/aM)*2*math.pi
+local c_=x+math.cos(cm)*away
+local c0=z+math.sin(cm)*away
+local here=OF.util.optional("find_floor_height",nil,c_,from,c0)
+if type(here)=="number"and here>gLevelValues.floorLowerLimit
+and here>aO then
+aO=here
+end
+end
+end
+return aO
+end
+local function aV(x,cG,z)
+OF.util.publish(bg,string.format("%.0f %.0f %.0f %.0f %.0f %.0f %.0f",
+x,cG,z,aH,aY,ba,aZ))
+end
 function mode.pin()
-    local np = gNetworkPlayers[0]
-    local m = gMarioStates[0]
-    if np == nil or m == nil or m.pos == nil then return end
-
-    if octagon() == nil then
-        hostNoMesh = true
-        return
-    end
-
-    local sumX, sumZ, count, lowest = 0, 0, 0, nil
-    for _, entry in ipairs(OF.gamemodes.landed(OF.gamemodes.participants())) do
-        local other = gMarioStates[entry.localIndex]
-        if other ~= nil and other.pos ~= nil then
-            sumX = sumX + other.pos.x
-            sumZ = sumZ + other.pos.z
-            count = count + 1
-            if lowest == nil or other.pos.y < lowest then lowest = other.pos.y end
-        end
-    end
-    if count == 0 then
-        sumX, sumZ, count, lowest = m.pos.x, m.pos.z, 1, m.pos.y
-    end
-
-    local x = math.floor(sumX / count + 0.5)
-    local z = math.floor(sumZ / count + 0.5)
-
-    local footY = OF.util.optional("find_floor_height", nil, x, lowest or m.pos.y, z)
-    if type(footY) ~= "number" or footY <= gLevelValues.floorLowerLimit then
-        footY = lowest or m.pos.y
-    end
-
-    footY = math.floor(highest_floor_under(x, z, math.floor(footY + 0.5)) + 0.5)
-
-    local ceilY = OF.util.optional("find_ceil_height", nil, x, footY + 100, z)
-    if type(ceilY) == "number" and ceilY - footY < height_wanted() then
-        hostNoRoom = true
-        return
-    end
-
-    OF.util.publish(LEVEL_KEY, np.currLevelNum)
-    OF.util.publish(AREA_KEY, np.currAreaIndex)
-
-    if knownSpan ~= nil then
-        publish_board(x, footY, z)
-        return
-    end
-
-    hostProbeAt = { x = x, y = footY + BASE_LIFT, z = z }
-    hostProbeFor = 0
-    hostProbe = OF.slots.spawn_non_sync(
-        id_bhvStaticCheckeredPlatform,
-        E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM,
-        hostProbeAt.x, hostProbeAt.y, hostProbeAt.z, function(o)
-            o.oCollisionDistance = REACH
-
-            OF.util.optional("obj_scale", nil, o, PLATFORM_SCALE)
-        end, true)
-    if hostProbe == nil then hostNoMesh = true end
+local cR=gNetworkPlayers[0]
+local m=gMarioStates[0]
+if cR==nil or m==nil or m.pos==nil then return end
+if a5()==nil then
+O=true
+return
 end
-
+local bZ,b_,count,aP=0,0,0,nil
+for _,entry in ipairs(OF.gamemodes.landed(OF.gamemodes.participants()))do
+local other=gMarioStates[entry.localIndex]
+if other~=nil and other.pos~=nil then
+bZ=bZ+other.pos.x
+b_=b_+other.pos.z
+count=count+1
+if aP==nil or other.pos.y<aP then aP=other.pos.y end
+end
+end
+if count==0 then
+bZ,b_,count,aP=m.pos.x,m.pos.z,1,m.pos.y
+end
+local x=math.floor(bZ/count+0.5)
+local z=math.floor(b_/count+0.5)
+local aB=OF.util.optional("find_floor_height",nil,x,aP or m.pos.y,z)
+if type(aB)~="number"or aB<=gLevelValues.floorLowerLimit then
+aB=aP or m.pos.y
+end
+aB=math.floor(aX(x,z,math.floor(aB+0.5))+0.5)
+local cn=OF.util.optional("find_ceil_height",nil,x,aB+100,z)
+if type(cn)=="number"and cn-aB<bA()then
+X=true
+return
+end
+OF.util.publish(aF,cR.currLevelNum)
+OF.util.publish(aQ,cR.currAreaIndex)
+if aH~=nil then
+aV(x,aB,z)
+return
+end
+G={x=x,y=aB+av,z=z}
+U=0
+J=OF.slots.spawn_non_sync(
+id_bhvStaticCheckeredPlatform,
+E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM,
+G.x,G.y,G.z,function(o)
+o.oCollisionDistance=bC
+OF.util.optional("obj_scale",nil,o,al)
+end,true)
+if J==nil then O=true end
+end
 local function measure()
-    if hostProbe == nil or hostProbeAt == nil then return true end
-    hostProbeFor = hostProbeFor + 1
-
-    local mesh = octagon()
-    if mesh ~= nil and OF.util.alive(hostProbe) then
-        hostProbe.collisionData = mesh
-        hostProbe.oCollisionDistance = REACH
-    end
-    if hostProbeFor < 3 then return false end
-
-    local from = hostProbeAt.y + 400
-    local top = OF.util.optional("find_floor_height", nil,
-        hostProbeAt.x, from, hostProbeAt.z)
-
-    if type(top) ~= "number" or top < hostProbeAt.y - 200 then
-        if hostProbeFor < PROBE_PATIENCE then return false end
-        hostNoMesh = true
-        return true
-    end
-
-    local ON_IT = 40
-
-    local shortest, longest, flatFan = nil, nil, 0
-    for fan = 0, PROBE_FANS - 1 do
-        local angle = (fan / PROBE_FANS) * 2 * math.pi
-        local cos, sin = math.cos(angle), math.sin(angle)
-        local near, far = 0, PROBE_LIMIT
-        for _ = 1, PROBE_STEPS do
-            local mid = (near + far) * 0.5
-            local here = OF.util.optional("find_floor_height", nil,
-                hostProbeAt.x + cos * mid, from, hostProbeAt.z + sin * mid)
-            if type(here) == "number" and math.abs(here - top) <= ON_IT then
-                near = mid
-            else
-                far = mid
-            end
-        end
-
-        if shortest == nil or near < shortest then
-            shortest, flatFan = near, fan
-        end
-        if longest == nil or near > longest then longest = near end
-    end
-
-    OF.util.optional("obj_mark_for_deletion", nil, hostProbe)
-    hostProbe = nil
-
-    if shortest == nil or shortest < 40 then
-        hostNoMesh = true
-        return true
-    end
-
-    knownSpan = math.floor(shortest)
-    knownEdge = math.floor(math.max(longest or shortest, shortest))
-    knownTop = math.floor(top - hostProbeAt.y + 0.5)
-    knownFlat = flatFan
-    publish_board(hostProbeAt.x, hostProbeAt.y - BASE_LIFT, hostProbeAt.z)
-    return true
+if J==nil or G==nil then return true end
+U=U+1
+local mesh=a5()
+if mesh~=nil and OF.util.owns(J)then
+J.collisionData=mesh
+J.oCollisionDistance=bC
 end
-
-mode.leadPin = {
-    keys = { AT_KEY, LEVEL_KEY, AREA_KEY },
-    step = function() return measure() end,
-    facts = function()
-        local said = { noroom = hostNoRoom and 1 or nil, nomesh = hostNoMesh and 1 or nil }
-
-        hostNoRoom, hostNoMesh = false, false
-        return said
-    end,
-    take = function(facts)
-        hostNoRoom = facts.noroom ~= nil
-        hostNoMesh = facts.nomesh ~= nil
-    end,
+if U<3 then return false end
+local from=G.y+400
+local top=OF.util.optional("find_floor_height",nil,
+G.x,from,G.z)
+if type(top)~="number"or top<G.y-200 then
+if U<br then return false end
+O=true
+return true
+end
+local cH=40
+local ab,a6,bU=nil,nil,0
+for cM=0,ay-1 do
+local co=(cM/ay)*2*math.pi
+local cW,cX=math.cos(co),math.sin(co)
+local near,cN=0,a7
+for _=1,bN do
+local cp=(near+cN)*0.5
+local here=OF.util.optional("find_floor_height",nil,
+G.x+cW*cp,from,G.z+cX*cp)
+if type(here)=="number"and math.abs(here-top)<=cH then
+near=cp
+else
+cN=cp
+end
+end
+if ab==nil or near<ab then
+ab,bU=near,cM
+end
+if a6==nil or near>a6 then a6=near end
+end
+if OF.util.owns(J)then OF.util.optional("obj_mark_for_deletion",nil,J)end
+J=nil
+if ab==nil or ab<40 then
+O=true
+return true
+end
+aH=math.floor(ab)
+aY=math.floor(math.max(a6 or ab,ab))
+ba=math.floor(top-G.y+0.5)
+aZ=bU
+aV(G.x,G.y-av,G.z)
+return true
+end
+mode.leadPin={
+keys={bg,aF,aQ},
+step=function()return measure()end,
+facts=function()
+local cS={noroom=X and 1 or nil,nomesh=O and 1 or nil}
+X,O=false,false
+return cS
+end,
+take=function(cq)
+X=cq.noroom~=nil
+O=cq.nomesh~=nil
+end,
 }
-
 function mode.on_start()
-
-    frame = 0
-    heardAt = nil
-    lastSerial = nil
-    out = false
-    seated = false
-    stoodOn = nil
-    lastPhase = nil
-    pulse = 0
-    hostSerial = 0
-    hostCall = 0
-    hostSeconds = nil
-    hostLeft = SETTLE_FRAMES
+frame=0
+ad=nil
+az=nil
+out=false
+a_=false
+ao=nil
+ag=nil
+am=nil
+bD=0
+ah=0
+aE=0
+R=nil
+ap=aT
 end
-
-function mode.late_join(localIndex)
-    return ROLE_OUT
+function mode.late_join(cI)
+return ak
 end
-
 function mode.terms()
-    local said = PACE_STOPS[OF.gamemodes.option_showing(mode.key, "pace")
-        or "steady"] or PACE_STOPS.steady
-
-    return OF.lang.fill("the last one still up - @s a call, then @s less",
-        string.format("%.0f", said.start), string.format("%g", said.step))
+local cy=ax[OF.gamemodes.option_showing(mode.key,"pace")
+or"steady"]or ax.steady
+return OF.lang.fill("the last one still up - @s a call, then @s less",
+string.format("%.0f",cy.start),string.format("%g",cy.step))
 end
-
-function mode.standing(localIndex)
-    if OF.gamemodes.role(localIndex) == ROLE_OUT then return "OUT" end
-    if not OF.util.can_play(localIndex) then return "AWAY" end
-    return "UP"
+function mode.standing(bl)
+if OF.gamemodes.role(bl)==ak then return"OUT"end
+if not OF.util.can_play(bl)then return"AWAY"end
+return"UP"
 end
-
 local function build(at)
-    myBoard = {}
-    builtFor = at.packed
-
-    local mesh = octagon()
-    local function ready(o)
-        o.oCollisionDistance = REACH
-        if mesh ~= nil then o.collisionData = mesh end
-        OF.util.optional("obj_scale", nil, o, PLATFORM_SCALE)
-    end
-
-    local carrier = spin_on() and id_bhvLllHexagonalMesh
-        or id_bhvStaticCheckeredPlatform
-
-    for index = 1, PLATFORMS do
-        local x, z = platform_pos(at, index)
-
-        myBoard[index] = OF.slots.spawn_non_sync(
-            carrier,
-            E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM,
-            x, board_top(at) - at.top, z, ready, true)
-    end
+T={}
+aD=at.packed
+local mesh=a5()
+local function cJ(o)
+o.oCollisionDistance=bC
+if mesh~=nil then o.collisionData=mesh end
+OF.util.optional("obj_scale",nil,o,al)
 end
-
-local function tear_down()
-    if myBoard ~= nil then
-        for index, platform in pairs(myBoard) do
-            if OF.util.alive(platform) then
-                OF.util.optional("obj_mark_for_deletion", nil, platform)
-            end
-            myBoard[index] = nil
-        end
-    end
-    myBoard = nil
-    builtFor = nil
+local cu=bq()and id_bhvLllHexagonalMesh
+or id_bhvStaticCheckeredPlatform
+for index=1,P do
+local x,z=ai(at,index)
+T[index]=OF.slots.spawn_non_sync(
+cu,
+E_MODEL_LLL_MOVING_OCTAGONAL_MESH_PLATFORM,
+x,aJ(at)-at.top,z,cJ,true)
 end
-
-local function drive_board(at, call, phase, fallen)
-    if myBoard == nil then return end
-    local mesh = octagon()
-    local spinning = spin_on()
-
-    local yaw = math.floor((at.spin or 0) * S16_PER_RADIAN + 0.5) % 0x10000
-    for index = 1, PLATFORMS do
-        local platform = myBoard[index]
-        if OF.util.alive(platform) then
-            if mesh ~= nil then platform.collisionData = mesh end
-            platform.oCollisionDistance = REACH
-            platform.oPosY = platform_y(at, index, call, phase, fallen) - at.top
-
-            local x, z = platform_pos(at, index)
-            platform.oVelX = x - platform.oPosX
-            platform.oVelZ = z - platform.oPosZ
-            platform.oPosX = x
-            platform.oPosZ = z
-
-            if spinning then
-                local was = platform.oFaceAngleYaw or 0
-                local delta = yaw - was
-
-                if delta > 0x8000 then delta = delta - 0x10000 end
-                if delta < -0x8000 then delta = delta + 0x10000 end
-                platform.oAngleVelYaw = delta
-                platform.oFaceAngleYaw = yaw
-            end
-        end
-    end
 end
-
-local function yaw_to_middle(at, x, z)
-    return math.floor(math.atan(at.x - x, at.z - z) * 32768 / math.pi) % 65536
+local function a3()
+if T~=nil then
+for index,bJ in pairs(T)do
+if OF.util.owns(bJ)then
+OF.util.optional("obj_mark_for_deletion",nil,bJ)
 end
-
-local function stand_me_up(at)
-    if stoodOn == at.packed then return end
-
-    if not am_up() then
-        stoodOn = at.packed
-        return
-    end
-    if not OF.util.asks(OF.net, "snap_to") then
-        stoodOn = at.packed
-        return
-    end
-    local np = gNetworkPlayers[0]
-    if np == nil then return end
-
-    local angle = (np.globalIndex % MAX_PLAYERS) / MAX_PLAYERS * 2 * math.pi
-    local away = at.span * 0.6
-    local x, z = at.x + math.cos(angle) * away, at.z + math.sin(angle) * away
-
-    OF.net.snap_to(x, board_top(at) + 80, z, yaw_to_middle(at, x, z))
-    OF.util.camera_behind_soon()
-    stoodOn = at.packed
+T[index]=nil
 end
-
-local function set_me_down(at)
-    if not OF.util.asks(OF.net, "snap_to") then return end
-    local np = gNetworkPlayers[0]
-    local angle = 0
-    if np ~= nil then
-        angle = (np.globalIndex % MAX_PLAYERS) / MAX_PLAYERS * 2 * math.pi
-    end
-    local away = (at.radius + at.edge) * OUT_STEP_OUT
-    local x, z = at.x + math.cos(angle) * away, at.z + math.sin(angle) * away
-
-    OF.net.snap_to(x, at.y + 60, z, yaw_to_middle(at, x, z))
-    OF.util.camera_behind_soon()
 end
-
-local function go_out(at, inTheAir)
-    if out or not am_up() then return end
-    out = true
-    OF.gamemodes.set_role(0, ROLE_OUT)
-
-    OF.util.publish_row(0, "ofGmTime", OF.gamemodes.since_start())
-    set_me_down(at)
-
-    outCause = inTheAir and OF.lang.t("The platform sank") or OF.lang.t("Off the board")
+T=nil
+aD=nil
 end
-
-local function best_seat()
-    local best, bestNear = nil, nil
-    for _, entry in ipairs(up_players()) do
-        if entry.localIndex ~= 0 then
-
-            local near = OF.gamemodes.distance(0, entry.localIndex) or math.huge
-            if best == nil or near < bestNear then best, bestNear = entry, near end
-        end
-    end
-    if best == nil then return nil end
-    return network_global_index_from_local(best.localIndex)
+local function bP(at,call,phase,cz)
+if T==nil then return end
+local mesh=a5()
+local ce=bq()
+local yaw=math.floor((at.spin or 0)*bp+0.5)%0x10000
+for index=1,P do
+local N=T[index]
+if OF.util.owns(N)then
+if mesh~=nil then N.collisionData=mesh end
+N.oCollisionDistance=bC
+N.oPosY=bj(at,index,call,phase,cz)-at.top
+local x,z=ai(at,index)
+N.oVelX=x-N.oPosX
+N.oVelZ=z-N.oPosZ
+N.oPosX=x
+N.oPosZ=z
+if ce then
+local was=N.oFaceAngleYaw or 0
+local delta=yaw-was
+if delta>0x8000 then delta=delta-0x10000 end
+if delta<-0x8000 then delta=delta+0x10000 end
+N.oAngleVelYaw=delta
+N.oFaceAngleYaw=yaw
 end
-
-local function watch_toggle(m)
-    if not OF.util.asks(OF.spectate, "start") then return end
-    if OF.util.menu_has_screen() then return end
-
-    OF.input.poll(m)
-    if not OF.input.pressed(L_JPAD) then return end
-
-    if OF.spectate.is_active() then
-        OF.spectate.stop()
-        seated = false
-        return
-    end
-
-    local seat = best_seat()
-    if seat == nil then
-        OF.util.report(false, "There is nobody left to watch.")
-        return
-    end
-    seated = OF.spectate.start(seat) == true
 end
-
-local heardPhase = nil
-
-local function nearest_moving(call)
-    if myBoard == nil or call == nil then return nil end
-    local m = gMarioStates[0]
-    local best, bestD = nil, nil
-    for index = 1, PLATFORMS do
-        local platform = myBoard[index]
-        if index ~= call.colour and OF.util.alive(platform) then
-            local d = 0
-            if m ~= nil and m.pos ~= nil then
-                local dx = platform.oPosX - m.pos.x
-                local dz = platform.oPosZ - m.pos.z
-                d = dx * dx + dz * dz
-            end
-            if bestD == nil or d < bestD then best, bestD = platform, d end
-        end
-    end
-    return best
 end
-
-local function hear_the_board(call, phase)
-    local was = heardPhase
-    heardPhase = phase
-    if was == nil or call == nil then return end
-    local modes = OF.gamemodes
-    local plate = nearest_moving(call)
-    if phase ~= was then
-        if phase == "call" then
-            modes.round_sound(SOUND_GENERAL2_ROTATING_BLOCK_ALERT)
-        elseif phase == "sink" then
-            modes.round_sound_from(plate, SOUND_GENERAL_PLATFORM)
-        elseif phase == "waiting" and was == "rise" then
-            modes.round_sound_from(plate, SOUND_GENERAL2_ROTATING_BLOCK_CLICK)
-        end
-    end
-    if phase == "sink" or phase == "rise" then
-        modes.round_sound_from(plate, SOUND_ENV_ELEVATOR1)
-    end
 end
-
+local function aW(at,x,z)
+return math.floor(math.atan(at.x-x,at.z-z)*32768/math.pi)%65536
+end
+local function bQ(at)
+if ao==at.packed then return end
+if not ci()then
+ao=at.packed
+return
+end
+if not OF.util.asks(OF.net,"snap_to")then
+ao=at.packed
+return
+end
+local cY=gNetworkPlayers[0]
+if cY==nil then return end
+local cr=(cY.globalIndex%MAX_PLAYERS)/MAX_PLAYERS*2*math.pi
+local away=at.span*0.6
+local x,z=at.x+math.cos(cr)*away,at.z+math.sin(cr)*away
+OF.net.snap_to(x,aJ(at)+80,z,aW(at,x,z))
+OF.util.camera_behind_soon()
+ao=at.packed
+end
+local function bR(at)
+if not OF.util.asks(OF.net,"snap_to")then return end
+local cZ=gNetworkPlayers[0]
+local b0=0
+if cZ~=nil then
+b0=(cZ.globalIndex%MAX_PLAYERS)/MAX_PLAYERS*2*math.pi
+end
+local away=(at.radius+at.edge)*bG
+local x,z=at.x+math.cos(b0)*away,at.z+math.sin(b0)*away
+OF.net.snap_to(x,at.y+60,z,aW(at,x,z))
+OF.util.camera_behind_soon()
+end
+local function b6(at,cf)
+if out or not ci()then return end
+out=true
+OF.gamemodes.set_role(0,ak)
+OF.util.publish_row(0,"ofGmTime",OF.gamemodes.since_start())
+bR(at)
+bH=cf and OF.lang.t("The platform sank")or OF.lang.t("Off the board")
+end
+local function b7()
+local best,bK=nil,nil
+for _,entry in ipairs(aA())do
+if entry.localIndex~=0 then
+local near=OF.gamemodes.distance(0,entry.localIndex)or math.huge
+if best==nil or near<bK then best,bK=entry,near end
+end
+end
+if best==nil then return nil end
+return network_global_index_from_local(best.localIndex)
+end
+local function bL(m)
+if not OF.util.asks(OF.spectate,"start")then return end
+if OF.util.menu_has_screen()then return end
+OF.input.poll(m)
+if not OF.input.pressed(L_JPAD)then return end
+if OF.spectate.is_active()then
+OF.spectate.stop()
+a_=false
+return
+end
+local cA=b7()
+if cA==nil then
+OF.util.report(false,"There is nobody left to watch.")
+return
+end
+a_=OF.spectate.start(cA)==true
+end
+local aR=nil
+local function bs(call)
+if T==nil or call==nil then return nil end
+local m=gMarioStates[0]
+local best,b1=nil,nil
+for index=1,P do
+local aS=T[index]
+if index~=call.colour and OF.util.owns(aS)then
+local d=0
+if m~=nil and m.pos~=nil then
+local dx=aS.oPosX-m.pos.x
+local dz=aS.oPosZ-m.pos.z
+d=dx*dx+dz*dz
+end
+if b1==nil or d<b1 then best,b1=aS,d end
+end
+end
+return best
+end
+local function bt(call,phase)
+local was=aR
+aR=phase
+if was==nil or call==nil then return end
+local modes=OF.gamemodes
+local plate=bs(call)
+if phase~=was then
+if phase=="call"then
+modes.round_sound(SOUND_GENERAL2_ROTATING_BLOCK_ALERT)
+elseif phase=="sink"then
+modes.round_sound_from(plate,SOUND_GENERAL_PLATFORM)
+elseif phase=="waiting"and was=="rise"then
+modes.round_sound_from(plate,SOUND_GENERAL2_ROTATING_BLOCK_CLICK)
+end
+end
+if phase=="sink"or phase=="rise"then
+modes.round_sound_from(plate,SOUND_ENV_ELEVATOR1)
+end
+end
 function mode.scenery()
-    if OF.gamemodes.state() ~= OF.gamemodes.ACTIVE then
-        heardPhase = nil
-        return
-    end
-
-    frame = frame + 1
-    pulse = pulse + 1
-
-    local at = board()
-    if at == nil or not OF.util.round_screen() then
-
-        if builtFor ~= nil then tear_down() end
-        return
-    end
-
-    if builtFor ~= at.packed then
-        tear_down()
-        build(at)
-    end
-
-    local call = call_now()
-
-    if call ~= nil and call.serial ~= lastSerial then
-        lastSerial = call.serial
-        heardAt = frame
-    end
-
-    local phase, fallen = beat(call)
-    drive_board(at, call, phase, fallen)
-    hear_the_board(call, phase)
+if OF.gamemodes.state()~=OF.gamemodes.ACTIVE then
+aR=nil
+return
 end
-
+frame=frame+1
+bD=bD+1
+local at=bY()
+if at==nil or not OF.util.round_screen()then
+if aD~=nil then a3()end
+return
+end
+if aD~=at.packed then
+a3()
+build(at)
+end
+local call=bd()
+if call~=nil and call.serial~=az then
+az=call.serial
+ad=frame
+end
+local phase,cB=beat(call)
+bP(at,call,phase,cB)
+bt(call,phase)
+end
 function mode.update()
-    local at = board()
-    if at == nil then
-
-        stoodOn = nil
-        return
-    end
-
-    stand_me_up(at)
-
-    if am_out() then return end
-
-    local m = gMarioStates[0]
-    if m == nil or m.pos == nil then return end
-
-    local call = call_now()
-
-    if m.pos.y < board_top(at) - OUT_DROP then
-
-        local mine = nil
-        if private_on() then mine = judge_colour(at, call) end
-        if mine == nil or not over_platform(at, mine, m.pos.x, m.pos.z) then
-            go_out(at)
-            return
-        end
-    end
-
-    local phase = beat(call)
-
-    if phase == "call" and heardAt ~= nil and call ~= nil then
-        OF.gamemodes.tick_down(math.max(0, math.ceil((call.frames - (frame - heardAt)) / 30)))
-    end
-    if phase == "sink" and lastPhase ~= "sink" and call ~= nil then
-        local mine = judge_colour(at, call)
-        if mine ~= nil and over_platform(at, mine, m.pos.x, m.pos.z) then
-            OF.gamemodes.cue("good", nil, "hhsafe")
-        end
-    end
-
-    local wasRising = lastPhase == "rise"
-    lastPhase = phase
-    if not (wasRising and phase ~= "rise") then return end
-    if call == nil then return end
-
-    local judge = judge_colour(at, call)
-    if judge == nil then return end
-    if not over_platform(at, judge, m.pos.x, m.pos.z) then
-        go_out(at, true)
-    end
+local at=bY()
+if at==nil then
+ao=nil
+return
 end
-
+bQ(at)
+if bi()then return end
+local m=gMarioStates[0]
+if m==nil or m.pos==nil then return end
+local call=bd()
+if m.pos.y<aJ(at)-cc then
+local mine=nil
+if bh()then mine=aj(at,call)end
+if mine==nil or not aa(at,mine,m.pos.x,m.pos.z)then
+b6(at)
+return
+end
+end
+local phase=beat(call)
+if phase=="call"and ad~=nil and call~=nil then
+OF.gamemodes.tick_down(math.max(0,math.ceil((call.frames-(frame-ad))/30)))
+end
+if phase=="sink"and ag~="sink"then am=call end
+if phase=="sink"and ag~="sink"and call~=nil then
+local mine=aj(at,call)
+if mine~=nil and aa(at,mine,m.pos.x,m.pos.z)then
+OF.gamemodes.cue("good",nil,"hhsafe")
+end
+end
+local b8=ag=="rise"
+ag=phase
+if not(b8 and phase~="rise")then return end
+if am~=nil then call=am end
+am=nil
+if call==nil then return end
+local judge=aj(at,call)
+if judge==nil then return end
+if not aa(at,judge,m.pos.x,m.pos.z)then
+b6(at,true)
+end
+end
 function mode.before_mario_update(m)
-    if not am_out() then return end
-    watch_toggle(m)
+if not bi()then return end
+bL(m)
 end
-
-local function next_window()
-    local said = ramp()
-    if hostSeconds == nil then
-        hostSeconds = said.start
-    else
-
-        hostSeconds = math.max(FRAME_SECONDS, hostSeconds - said.step)
-    end
-    return math.max(1, math.floor(hostSeconds * 30))
+local function bS()
+local cC=cO()
+if R==nil then
+R=cC.start
+else
+R=math.max(aU,R-cC.step)
 end
-
-local function deal()
-    local deck = {}
-    for index = 1, PLATFORMS do
-        if index ~= hostCall then table.insert(deck, index) end
-    end
-    hostCall = deck[math.random(#deck)]
-    hostSerial = hostSerial + 1
-    local window = next_window()
-
-    OF.util.publish(CALL_KEY, string.format("%.0f %.0f %.0f",
-        hostSerial, hostCall, window))
-
-    hostLeft = window + SINK_FRAMES + DOWN_FRAMES + RISE_FRAMES + SETTLE_FRAMES
+return math.max(1,math.floor(R*30))
 end
-
+local function cT()
+local cg={}
+for index=1,P do
+if index~=aE then table.insert(cg,index)end
+end
+aE=cg[math.random(#cg)]
+ah=ah+1
+local b9=bS()
+OF.util.publish(a9,string.format("%.0f %.0f %.0f",
+ah,aE,b9))
+ap=b9+aq+aK+aL+aT
+end
 function mode.host_update()
-    if OF.gamemodes.state() ~= OF.gamemodes.ACTIVE then return end
-
-    if hostNoMesh then
-        hostNoMesh = false
-        OF.gamemodes.abandon("This build has no octagon and cannot make a board.")
-        return
-    end
-    if hostNoRoom then
-        hostNoRoom = false
-        OF.gamemodes.abandon("There is not enough air over this floor.")
-        return
-    end
-
-    if hostProbe ~= nil then
-        measure()
-        return
-    end
-
-    local left = up_players()
-    if #left <= 1 and #OF.gamemodes.still_here() > 1 then
-        if #left == 1 then
-
-            OF.gamemodes.finish("@ won.",
-                left[1].np.name, left[1].np.name)
-        elseif #OF.gamemodes.with_role(ROLE_UP) > 0 then
-
-            OF.gamemodes.abandon(OF.gamemodes.NO_CONTEST)
-        else
-            OF.gamemodes.finish("The board took everybody.")
-        end
-        return
-    end
-
-    if published_board() == nil then return end
-
-    hostLeft = hostLeft - 1
-    if hostLeft > 0 then return end
-    deal()
+if OF.gamemodes.state()~=OF.gamemodes.ACTIVE then return end
+if O then
+O=false
+OF.gamemodes.abandon("This build has no octagon and cannot make a board.")
+return
 end
-
+if X then
+X=false
+OF.gamemodes.abandon("There is not enough air over this floor.")
+return
+end
+if J~=nil then
+measure()
+return
+end
+local left=aA()
+if#left<=1 and#OF.gamemodes.still_here()>1 then
+if#left==1 then
+OF.gamemodes.finish("@ won.",
+left[1].np.name,left[1].np.name)
+elseif#OF.gamemodes.with_role(aC)>0 then
+OF.gamemodes.abandon(OF.gamemodes.NO_CONTEST)
+else
+OF.gamemodes.finish("The board took everybody.")
+end
+return
+end
+if aI()==nil then return end
+ap=ap-1
+if ap>0 then return end
+cT()
+end
 function mode.on_timeout()
-    local left = up_players()
-    if #left == 1 then
-        OF.gamemodes.finish("@ won.",
-            left[1].np.name, left[1].np.name)
-    elseif #left == 0 then
-        OF.gamemodes.finish("The board took everybody.")
-    else
-
-        local names = {}
-        for _, entry in ipairs(left) do
-            if entry.np ~= nil and entry.np.name ~= nil then
-                table.insert(names, entry.np.name)
-            end
-        end
-        OF.gamemodes.finish(#left == 1 and "Time - 1 player won." or "Time - @ players won.", { names = names },
-            tostring(#left))
-    end
+local left=aA()
+if#left==1 then
+OF.gamemodes.finish("@ won.",
+left[1].np.name,left[1].np.name)
+elseif#left==0 then
+OF.gamemodes.finish("The board took everybody.")
+else
+local names={}
+for _,entry in ipairs(left)do
+if entry.np~=nil and entry.np.name~=nil then
+table.insert(names,entry.np.name)
 end
-
+end
+OF.gamemodes.finish(#left==1 and"Time - 1 player won."or"Time - @ players won.",{names=names},
+tostring(#left))
+end
+end
 function mode.cleanup()
-
-    tear_down()
-
-    give_the_view_back()
-
-    if seated and OF.util.asks(OF.spectate, "stop") then OF.spectate.stop() end
-    seated = false
-
-    if am_out() then
-        OF.gamemodes.set_role(0, ROLE_UP)
-    end
-
-    if OF.util.is_host() then
-        OF.util.publish(AT_KEY, nil)
-        OF.util.publish(LEVEL_KEY, nil)
-        OF.util.publish(AREA_KEY, nil)
-        OF.util.publish(CALL_KEY, nil)
-    end
-
-    if hostProbe ~= nil then
-        OF.util.optional("obj_mark_for_deletion", nil, hostProbe)
-        hostProbe = nil
-    end
-    hostProbeAt = nil
-    hostProbeFor = 0
-    hostSeconds = nil
-    hostCall = 0
-    hostSerial = 0
-    hostLeft = 0
-
-    hostNoRoom = false
-    hostNoMesh = false
-
-    heardAt = nil
-    lastSerial = nil
-    out = false
-    stoodOn = nil
-    lastPhase = nil
+a3()
+a2()
+if a_ and OF.util.asks(OF.spectate,"stop")then OF.spectate.stop()end
+a_=false
+if bi()and OF.gamemodes.state()~=OF.gamemodes.OFF then
+OF.gamemodes.set_role(0,aC)
 end
-
-mode.RING = { HALF_BAND = 24, MARGIN = 20, INSET = 0.85 }
+if OF.util.is_host()then
+OF.util.publish(bg,nil)
+OF.util.publish(aF,nil)
+OF.util.publish(aQ,nil)
+OF.util.publish(a9,nil)
+end
+if J~=nil then
+OF.util.optional("obj_mark_for_deletion",nil,J)
+J=nil
+end
+G=nil
+U=0
+R=nil
+aE=0
+ah=0
+ap=0
+X=false
+O=false
+ad=nil
+az=nil
+out=false
+ao=nil
+ag=nil
+am=nil
+end
+mode.RING={HALF_BAND=24,MARGIN=20,INSET=0.85}
 function mode.ring_radius(at)
-    local span = at ~= nil and tonumber(at.span) or 0
-    return math.max(40, math.min(span * mode.RING.INSET, span - mode.RING.HALF_BAND - mode.RING.MARGIN))
+local cD=at~=nil and tonumber(at.span)or 0
+return math.max(40,math.min(cD*mode.RING.INSET,cD-mode.RING.HALF_BAND-mode.RING.MARGIN))
 end
-OF.gm_hexheat_ring_radius = mode.ring_radius
-
+OF.gm_hexheat_ring_radius=mode.ring_radius
 function mode.hud()
-    local at = board()
-    if at == nil then
-        OF.gamemodes.away_banner("The board is somewhere else")
-        return
-    end
-
-    local call = call_now()
-    local phase, fallen = beat(call)
-
-    local judge = judge_colour(at, call)
-
-    for index = 1, PLATFORMS do
-        local colour = COLOURS[index]
-        local x, z = platform_pos(at, index)
-        local y = platform_y(at, index, call, phase, fallen)
-        local named = judge ~= nil and index == judge
-        local alpha, size = 235, 3
-        if named then
-            size = 6
-
-            alpha = 190 + math.floor(65 * (0.5 + 0.5 * math.sin(pulse * 0.14)))
-        elseif phase ~= "call" and phase ~= "waiting" then
-            alpha = math.floor(90 + 145 * (1 - fallen))
-        end
-
-        OF.util.world_ring({ x = x, y = y, z = z }, mode.ring_radius(at),
-            named and 32 or 16, size, colour.r, colour.g, colour.b, alpha, "edge")
-    end
-
-    if am_out() then
-
-        OF.gamemodes.out_banner()
-        return
-    end
-
-    if not OF.util.asks(OF.hud, "state_line") then return end
-    if call == nil or judge == nil then
-        OF.hud.state_line("wait", OF.lang.t("Wait"), { prio = 20, tone = "mute" })
-        return
-    end
-    local colour = COLOURS[judge]
-    local m = gMarioStates[0]
-    local safe = false
-    if m ~= nil and m.pos ~= nil then
-        local px, pz = platform_pos(at, judge)
-        if px ~= nil then
-            local dx, dz = m.pos.x - px, m.pos.z - pz
-            safe = math.sqrt(dx * dx + dz * dz) <= at.span
-        end
-    end
-
-    local left = 0
-    if heardAt ~= nil and phase == "call" then
-        left = math.max(0, math.ceil((call.frames - (frame - heardAt)) / 30))
-    end
-    OF.hud.state_line("colour", mode.colour_word(colour),
-        { prio = 70, tone = { colour.r, colour.g, colour.b }, colour = true,
-          figure = left, urgent = not safe })
+local at=bY()
+if at==nil then
+OF.gamemodes.away_banner("The board is somewhere else")
+return
 end
-
-function mode.colour_word(colour)
-    local word = OF.lang.t(colour.name)
-    return string.upper(string.sub(word, 1, 1)) .. string.lower(string.sub(word, 2))
+local call=bd()
+local phase,ca=beat(call)
+local judge=aj(at,call)
+for index=1,P do
+local bM=bo[index]
+local x,z=ai(at,index)
+local y=bj(at,index,call,phase,ca)
+local named=judge~=nil and index==judge
+local b2,size=235,3
+if named then
+size=6
+b2=190+math.floor(65*(0.5+0.5*math.sin(bD*0.14)))
+elseif phase~="call"and phase~="waiting"then
+b2=math.floor(90+145*(1-ca))
 end
-
+OF.util.world_ring({x=x,y=y,z=z},mode.ring_radius(at),
+named and 32 or 16,size,bM.r,bM.g,bM.b,b2,"edge")
+end
+if bi()then
+OF.gamemodes.out_banner()
+return
+end
+if not OF.util.asks(OF.hud,"state_line")then return end
+if call==nil or judge==nil then
+OF.hud.state_line("wait",OF.lang.t("Wait"),{prio=20,tone="mute"})
+return
+end
+local bn=bo[judge]
+local m=gMarioStates[0]
+local cE=false
+if m~=nil and m.pos~=nil then
+cE=aa(at,judge,m.pos.x,m.pos.z)and true or false
+end
+local left=0
+if ad~=nil and phase=="call"then
+left=math.max(0,math.ceil((call.frames-(frame-ad))/30))
+end
+OF.hud.state_line("colour",mode.colour_word(bn),
+{prio=70,tone={bn.r,bn.g,bn.b},colour=true,
+figure=left,urgent=not cE})
+end
+function mode.colour_word(cF)
+local word=OF.lang.t(cF.name)
+return string.upper(string.sub(word,1,1))..string.lower(string.sub(word,2))
+end
+mode.contract={
+syncKeys={"ofM_HeatArea","ofM_HeatAt","ofM_HeatCall","ofM_HeatLevel"},
+leaves=function(_,_)end,
+endStats={},
+controls={
+{button="Stick",text="run"},
+{button="A",text="jump"},
+},
+rules="Get onto the called colour before the clock stops - the others sink. The last player up wins.",
+}
 OF.gamemodes.register(mode)

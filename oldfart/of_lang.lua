@@ -1,91 +1,64 @@
-OF = OF or {}
-OF.lang = OF.lang or {}
-
-local lang = OF.lang
-
-function lang.game_language()
-    if smlua_text_utils_get_language == nil then return "English" end
-    local ok, name = pcall(smlua_text_utils_get_language)
-    if not ok or type(name) ~= "string" or name == "" then return "English" end
-    return name
+OF=OF or{}
+OF.lang=OF.lang or{}
+local G=OF.lang
+function G.game_language()if smlua_text_utils_get_language==nil then return"English"end
+local ok,name=pcall(smlua_text_utils_get_language)if not ok or type(name)~="string"or name==""then return"English"end
+return name
 end
-
-lang.MENU_LANGUAGE = "English"
-function lang.current()
-    return lang.MENU_LANGUAGE
+G.MENU_LANGUAGE="English"
+function G.current()return G.MENU_LANGUAGE
 end
-
-lang.STRINGS = {}
-
-function lang.get(english)
-    if type(english) ~= "string" then return english end
-    local table_ = lang.STRINGS[lang.current()]
-    if table_ == nil then return english end
-    local translated = table_[english]
-    if type(translated) ~= "string" or translated == "" then return english end
-    return translated
+function G.set_language(name)if type(name)~="string"or name==""then return false end
+if name==G.MENU_LANGUAGE then return true end
+G.MENU_LANGUAGE=name
+local E=OF.edgeend
+if E~=nil and type(E.forget_words)=="function"then E.forget_words()end
+return true
 end
-
-function lang.t(english)
-    return lang.get(english)
+G.STRINGS={}
+function G.get(N)if type(N)~="string"then return N end
+local U=G.STRINGS[G.current()]if U==nil then return N end
+local translated=U[N]if type(translated)~="string"or translated==""then return N end
+return translated
 end
-
-local function safe(value)
-    if type(value) == "number" and value == math.floor(value) then
-        return string.format("%.0f", value)
-    end
-    return tostring(value)
-end
-
-local WHITE = "\\#FFFFFF\\"
-local ANY_ESCAPE = "\\" .. "#%x*" .. "\\"
+function G.t(ad)return G.get(ad)end
+local function ai(value)if type(value)=="number"and value==math.floor(value)then
+return string.format("%.0f",value)end
+return tostring(value)end
+local R="\\".."#FFFFFFFF".."\\"G.CLOSE=R
+local T="\\".."#%x*".."\\"
 local function closed(value)
-    local last, at = nil, 1
-    while true do
-        local from, to = string.find(value, ANY_ESCAPE, at)
-        if from == nil then break end
-        last = string.sub(value, from, to)
-        at = to + 1
-    end
-    if last == nil or string.upper(last) == WHITE then return value end
-    return value .. WHITE
+local ab,at=nil,1
+while true do
+local from,to=string.find(value,T,at)if from==nil then break end
+ab=string.sub(value,from,to)at=to+1
 end
-
-function lang.fill(english, first, second)
-    local text = lang.get(english)
-
-    local values = {}
-    if first ~= nil then values[#values + 1] = first end
-    if second ~= nil then values[#values + 1] = second end
-    if #values == 0 then return text end
-
-    local at = 0
-    local filled = string.gsub(text, "@", function()
-        at = at + 1
-        if at > #values then return "@" end
-        return closed(safe(lang.get(values[at])))
-    end, #values)
-    return filled
+if ab==nil or string.upper(ab)==R then return value end
+return value..R
 end
-
-function lang.holes(english)
-    if type(english) ~= "string" then return 0 end
-    local n = 0
-    for _ in string.gmatch(english, "@") do n = n + 1 end
-    return n
+function G.fill(ae,first,X)
+local text=G.get(ae)
+local J={}if first~=nil then J[#J+1]=first end
+if X~=nil then J[#J+1]=X end
+if#J==0 then return text end
+local at=0
+local ag=string.gsub(text,"@",function()at=at+1
+if at>#J then return"@"end
+return closed(ai(G.get(J[at])))end,#J)return ag
 end
-
-function lang.count(name)
-    local table_ = lang.STRINGS[name or "German"]
-    if table_ == nil then return 0 end
-    local n = 0
-    for _ in pairs(table_) do n = n + 1 end
-    return n
+function G.holes(O)if type(O)~="string"then return 0 end
+local n=0
+for _ in string.gmatch(O,"@")do n=n+1 end
+return n
 end
-
-function lang.plural(n, one, many)
-    local value = tonumber(n) or 0
-    local english = (value == 1 or many == nil) and one or many
-    if type(english) ~= "string" then return "" end
-    return lang.fill(english, tostring(n))
+function G.count(name)
+local aa=G.STRINGS[name or"German"]if aa==nil then return 0 end
+local n=0
+for _ in pairs(aa)do n=n+1 end
+return n
 end
+function G.plural(n,one,ah)
+local value=tonumber(n)or 0
+local P=(value==1 or ah==nil)and one or ah
+if type(P)~="string"then return""end
+return G.fill(P,tostring(n))end

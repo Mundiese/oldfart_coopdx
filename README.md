@@ -6,7 +6,7 @@ Change almost anything about Super Mario 64 and play it in more ways than you ca
 
 **Make it hard.** Green Demon, cosmic clones, the randomizer, swapped buttons, a broken stick, a cursed camera, weird movement, players roped together and plenty more.
 
-**Make it a party.** 62 game modes, lobbies that run game modes around the clock, speedruns, and Forge mode: build and spawn things, scale the world, use cheats, hand out custom power-ups and more.
+**Make it a party.** 100 game modes, lobbies that run game modes around the clock, 7 runs, a Practice mode, and Forge mode: build and spawn things, scale the world, use cheats, hand out custom power-ups and more.
 
 **Or just make it janky.** Turn everything up and see what happens.
 
@@ -29,15 +29,13 @@ You can also build maps for the Mod Menu's game modes, add your own music to you
 ## Install
 
 1. Click **Code → Download ZIP** on this page and unpack it.
-2. Put the `oldfart` folder into your sm64coopdx `mods` folder. The folder has to be named `oldfart`.
+2. Put all three folders into your sm64coopdx `mods` folder: `oldfart`, `oldfart_assetpack` and `oldfart_mappack`. Keep the folder names exactly as they are.
    - Windows: `%appdata%/sm64coopdx/mods/`
    - Linux: `~/.local/share/sm64coopdx/mods/`
    - macOS: `~/Library/Application Support/sm64coopdx/mods/`
-3. Tick **Oldfart's Mod Menu** in the mod list and host.
+3. Tick **Oldfart's Mod Menu**, its **Asset Pack** and its **Map Pack** in the mod list and host.
 4. For the ready to use packaged Oldfart Studio download, check the **Releases** section
 
 ---
 
-**This mod is a work in progress. Expect bugs!**
-
-Join our Discord: https://discord.gg/y66mkUjvY
+Join our Discord: https://discord.gg/tpTCMPqgHT
